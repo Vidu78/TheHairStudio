@@ -19,6 +19,7 @@ export const AppProvider = ({ children }) => {
   const [bookings, setBookings]       = useState([]);
   const [periodicBookings, setPeriodicBookings] = useState([]);
   const [users, setUsers]             = useState([]);
+  const [clients, setClients]         = useState([]);
   const [barbers, setBarbers]         = useState(
     BARBERS.map(b => ({ ...b, onVacation: false, photoOverride: null }))
   );
@@ -644,17 +645,39 @@ export const AppProvider = ({ children }) => {
 
   const incrementPageViews = () => setPageViews(prev => prev + 1);
 
+  // ─── CLIENTI REGISTRATI (solo admin) ──────────────────────────────────────
+  const fetchClients = async () => {
+    try {
+      const { data, error } = await Promise.race([
+        supabase.from('profiles').select('user_id, name, email, phone, created_at').order('name', { ascending: true }),
+        new Promise((_, r) => setTimeout(() => r(new Error('clients_timeout')), 6000)),
+      ]);
+      if (error) throw error;
+      if (Array.isArray(data)) {
+        setClients(data.map(c => ({
+          id:        c.user_id,
+          name:      c.name || (c.email || '').split('@')[0] || 'Senza nome',
+          email:     c.email || '',
+          phone:     c.phone || '',
+          createdAt: c.created_at || null,
+        })));
+      }
+    } catch (e) {
+      // silenzioso: la tab clienti mostrerà fallback
+    }
+  };
+
   return (
     <AppContext.Provider value={{
       isLoggedIn, isAdmin, currentUser, loading,
-      bookings, periodicBookings, users, barbers, notifications, pageViews,
+      bookings, periodicBookings, users, clients, barbers, notifications, pageViews,
       loginAdmin, loginUser, registerUser, logout,
       addBooking, addPeriodicBooking,
       hasActivePeriodic, cancelPeriodicSeries,
       updateBookingStatus, cancelBooking, updateBooking,
       setBarberVacation, updateBarberPhoto,
       addNotification, markNotificationRead, markAllNotificationsRead,
-      incrementPageViews, fetchBookings,
+      incrementPageViews, fetchBookings, fetchClients,
     }}>
       {children}
     </AppContext.Provider>

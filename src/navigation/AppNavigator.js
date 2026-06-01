@@ -16,9 +16,7 @@ import BookingScreen from '../screens/BookingScreen';
 import PeriodicBookingScreen from '../screens/PeriodicBookingScreen';
 import ProfileScreen from '../screens/ProfileScreen';
 import ContactsScreen from '../screens/ContactsScreen';
-import AdminDashboard from '../screens/AdminDashboard';
-import AdminBookingsScreen from '../screens/AdminBookingsScreen';
-import AdminCalendarScreen from '../screens/AdminCalendarScreen';
+import AdminShell from '../screens/AdminShell';
 import { useApp } from '../context/AppContext';
 
 const Stack = createStackNavigator();
@@ -27,8 +25,8 @@ const navigationRef = createNavigationContainerRef();
 
 function TabIcon({ icon, focused }) {
   return (
-    <View style={{ alignItems: 'center', justifyContent: 'center' }}>
-      <Text style={{ fontSize: 22, opacity: focused ? 1 : 0.4 }}>{icon}</Text>
+    <View style={{ alignItems: 'center', justifyContent: 'center', marginTop: 2 }}>
+      <Text style={{ fontSize: 22, opacity: focused ? 1 : 0.4, lineHeight: 26 }}>{icon}</Text>
     </View>
   );
 }
@@ -53,6 +51,7 @@ function MainTabs() {
   useEffect(() => {
     if (isLoggedIn) fetchBookings();
   }, [isLoggedIn]);
+  const webExtraBottom = Platform.OS === 'web' ? 14 : 0;
   return (
     <Tab.Navigator
       screenOptions={{
@@ -61,13 +60,14 @@ function MainTabs() {
           backgroundColor: '#0A0A0A',
           borderTopColor: 'rgba(201,168,76,0.2)',
           borderTopWidth: 1,
-          height: 60 + insets.bottom,
-          paddingBottom: insets.bottom + 6,
+          height: 72 + insets.bottom + webExtraBottom,
+          paddingBottom: insets.bottom + 10 + webExtraBottom,
           paddingTop: 8,
         },
         tabBarActiveTintColor: '#C9A84C',
-        tabBarInactiveTintColor: 'rgba(255,255,255,0.3)',
-        tabBarLabelStyle: { fontSize: 10, fontWeight: '600' },
+        tabBarInactiveTintColor: 'rgba(255,255,255,0.45)',
+        tabBarLabelStyle: { fontSize: 11, fontWeight: '700', marginTop: 2 },
+        tabBarItemStyle: { paddingVertical: 2 },
       }}
     >
       <Tab.Screen
@@ -98,8 +98,8 @@ function MainTabs() {
         name="Profile"
         component={ProfileScreen}
         options={{
-          tabBarLabel: 'Profilo',
-          tabBarIcon: ({ focused }) => <TabIcon icon="👤" focused={focused} />,
+          tabBarLabel: 'Prenotazioni',
+          tabBarIcon: ({ focused }) => <TabIcon icon="📋" focused={focused} />,
         }}
       />
       <Tab.Screen
@@ -116,50 +116,11 @@ function MainTabs() {
 
 function AdminTabs() {
   useLogoutRedirect();
-  const insets = useSafeAreaInsets();
-  return (
-    <Tab.Navigator
-      screenOptions={{
-        headerShown: false,
-        tabBarStyle: {
-          backgroundColor: '#0A0A0A',
-          borderTopColor: 'rgba(201,168,76,0.3)',
-          borderTopWidth: 1,
-          height: 60 + insets.bottom,
-          paddingBottom: insets.bottom + 6,
-          paddingTop: 8,
-        },
-        tabBarActiveTintColor: '#C9A84C',
-        tabBarInactiveTintColor: 'rgba(255,255,255,0.3)',
-        tabBarLabelStyle: { fontSize: 10, fontWeight: '600' },
-      }}
-    >
-      <Tab.Screen
-        name="AdminDashboard"
-        component={AdminDashboard}
-        options={{
-          tabBarLabel: 'Dashboard',
-          tabBarIcon: ({ focused }) => <TabIcon icon="📊" focused={focused} />,
-        }}
-      />
-      <Tab.Screen
-        name="AdminCalendar"
-        component={AdminCalendarScreen}
-        options={{
-          tabBarLabel: 'Calendario',
-          tabBarIcon: ({ focused }) => <TabIcon icon="📆" focused={focused} />,
-        }}
-      />
-      <Tab.Screen
-        name="AdminBookings"
-        component={AdminBookingsScreen}
-        options={{
-          tabBarLabel: 'Prenotazioni',
-          tabBarIcon: ({ focused }) => <TabIcon icon="📅" focused={focused} />,
-        }}
-      />
-    </Tab.Navigator>
-  );
+  const { isLoggedIn, fetchBookings } = useApp();
+  useEffect(() => {
+    if (isLoggedIn) fetchBookings();
+  }, [isLoggedIn]);
+  return <AdminShell />;
 }
 
 export default function AppNavigator() {

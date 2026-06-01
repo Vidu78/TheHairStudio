@@ -9,7 +9,7 @@ import { useApp } from '../context/AppContext';
 import { BARBER_PHOTOS, SERVICES } from '../data/appData';
 import { requestPushPermission, isPushSupported, getPushPermissionStatus } from '../utils/pushNotifications';
 import { supabase } from '../config/supabase';
-import { sendConfirmationEmail, buildGoogleCalendarUrl } from '../utils/emailService';
+import { sendConfirmationEmail } from '../utils/emailService';
 
 const { width } = Dimensions.get('window');
 
@@ -70,13 +70,29 @@ function AvailabilityChart({ data }) {
 }
 
 
-export default function AdminDashboard({ navigation }) {
-  const { bookings, updateBookingStatus, fetchBookings, logout, barbers, setBarberVacation, updateBarberPhoto, pageViews, notifications, markNotificationRead, markAllNotificationsRead } = useApp();
-  const [activeTab, setActiveTab]       = useState('overview');
+export default function AdminDashboard({ navigation, embedded = false, forcedTab = null }) {
+  const { bookings, updateBookingStatus, cancelBooking, fetchBookings, logout, barbers, setBarberVacation, updateBarberPhoto, pageViews, notifications, markNotificationRead, markAllNotificationsRead } = useApp();
+  const [internalTab, setInternalTab]   = useState('overview');
+  const activeTab                       = forcedTab || internalTab;
+  const setActiveTab                    = setInternalTab;
   const [pushEnabled, setPushEnabled]   = useState(getPushPermissionStatus() === 'granted');
   const [blockedDates, setBlockedDates] = useState([]);
   const [newBlockDate, setNewBlockDate] = useState('');
   const [newBlockReason, setNewBlockReason] = useState('Chiusura');
+  // Privacy: incassi nascosti di default (tablet in salone). Persistente in localStorage.
+  const [showRevenue, setShowRevenue] = useState(() => {
+    if (Platform.OS !== 'web') return false;
+    try { return localStorage.getItem('ths_show_revenue') === '1'; } catch (_) { return false; }
+  });
+  const toggleRevenue = () => {
+    const next = !showRevenue;
+    setShowRevenue(next);
+    if (Platform.OS === 'web') {
+      try { localStorage.setItem('ths_show_revenue', next ? '1' : '0'); } catch (_) {}
+    }
+  };
+  // Formatta € nascondendolo se showRevenue=false
+  const money = (amount) => showRevenue ? `€${amount}` : '€ • • •';
 
   // Carica chiusure da Supabase + polling prenotazioni ogni 30s
   useEffect(() => {
@@ -96,24 +112,22 @@ export default function AdminDashboard({ navigation }) {
   }, []);
 
   const handleConfirmFull = async (booking) => {
-    // 1. Costruisce URL calendario (sincrono)
-    const calUrl = buildGoogleCalendarUrl({
-      date: booking.date, time: booking.time,
-      service: booking.service, barber: booking.barber, slots: booking.slots || 1,
-    });
-
-    // 2. Chiede conferma + apre calendario PRIMA di qualsiasi async
-    //    (window.open dopo window.confirm è azione utente diretta → non bloccato)
+    // Chiede conferma all'admin (no apertura calendari esterni — la prenotazione resta nella dashboard)
     if (Platform.OS === 'web') {
       if (!window.confirm(`Confermare la prenotazione di ${booking.clientName}?`)) return;
-      window.open(calUrl, '_blank', 'noopener,noreferrer');
     }
 
-    // 3. Async: aggiorna DB e ricarica state
-    await updateBookingStatus(booking.id, 'confirmed');
+    try {
+      await updateBookingStatus(booking.id, 'confirmed');
+    } catch (e) {
+      const msg = `Impossibile confermare: ${e?.message || 'errore sconosciuto'}`;
+      if (Platform.OS === 'web') window.alert(msg);
+      else Alert.alert('Errore', msg);
+      return;
+    }
     if (fetchBookings) await fetchBookings();
 
-    // 4. Async: recupera email cliente e invia conferma
+    // Email di conferma al cliente (fire-and-forget)
     let clientEmail = '';
     if (booking.clientId) {
       try {
@@ -126,24 +140,48 @@ export default function AdminDashboard({ navigation }) {
         to_email: clientEmail, client_name: booking.clientName,
         barber: booking.barber, service: booking.service,
         date: booking.date, time: booking.time,
-        price: booking.price, slots: booking.slots || 1,
+        price: booking.price, slots: booking.slots ?? 1,
       });
     }
 
-    // 5. Alert finale (su mobile mostra anche bottone calendario)
     if (Platform.OS !== 'web') {
-      Alert.alert(
-        '✅ Confermata',
+      Alert.alert('✅ Confermata',
         clientEmail
           ? `Prenotazione confermata.\nEmail inviata a ${clientEmail}.`
-          : `Prenotazione di ${booking.clientName} confermata.`,
-        [
-          { text: 'OK', style: 'cancel' },
-          { text: '📅 Google Calendar', onPress: () => Linking.openURL(calUrl) },
-        ]
-      );
+          : `Prenotazione di ${booking.clientName} confermata.`);
     } else if (clientEmail) {
       window.alert(`✅ Email di conferma inviata a ${clientEmail}.`);
+    }
+  };
+
+  const handleCancelBookingAdmin = async (booking) => {
+    console.log('[AdminDashboard] handleCancelBookingAdmin called for', booking?.id, booking?.clientName);
+    const confirmMsg = `Annullare la prenotazione di ${booking.clientName} (${booking.date} alle ${booking.time})?\n\nIl cliente riceverà una email di notifica.`;
+
+    const doCancel = async () => {
+      console.log('[AdminDashboard] doCancel start, booking id:', booking.id);
+      try {
+        await cancelBooking(booking.id);
+        console.log('[AdminDashboard] cancelBooking OK');
+        if (fetchBookings) await fetchBookings();
+        if (Platform.OS === 'web') window.alert('✅ Prenotazione annullata.');
+        else Alert.alert('Annullata', 'Prenotazione annullata correttamente.');
+      } catch (e) {
+        console.error('[AdminDashboard] cancelBooking ERROR:', e);
+        const msg = `Impossibile annullare: ${e?.message || 'errore sconosciuto'}`;
+        if (Platform.OS === 'web') window.alert(msg);
+        else Alert.alert('Errore', msg);
+      }
+    };
+
+    if (Platform.OS === 'web') {
+      if (!window.confirm(confirmMsg)) return;
+      await doCancel();
+    } else {
+      Alert.alert('Annulla prenotazione', confirmMsg, [
+        { text: 'No', style: 'cancel' },
+        { text: 'Sì, annulla', style: 'destructive', onPress: doCancel },
+      ]);
     }
   };
 
@@ -318,82 +356,88 @@ export default function AdminDashboard({ navigation }) {
 
   return (
     <View style={styles.container}>
-      {/* Header Admin */}
-      <LinearGradient colors={['#0A0A0A', '#1A0A00']} style={styles.header}>
-        <View style={styles.headerTop}>
-          <View>
-            <Text style={styles.headerWelcome}>Area Admin</Text>
-            <Text style={styles.headerName}>The Hair Studio</Text>
-          </View>
-          <View style={styles.headerRight}>
-            <TouchableOpacity style={styles.notifBtn} onPress={() => { setActiveTab('bookings'); markAllNotificationsRead(); }}>
-              {totalAlerts > 0 && (
-                <View style={[styles.notifBadge, unreadCancellations.length > 0 && { backgroundColor: '#e74c3c' }]}>
-                  <Text style={styles.notifBadgeText}>{totalAlerts}</Text>
-                </View>
+      {!embedded && (
+        <LinearGradient colors={['#0A0A0A', '#1A0A00']} style={styles.header}>
+          <View style={styles.headerTop}>
+            <View>
+              <Text style={styles.headerWelcome}>Area Admin</Text>
+              <Text style={styles.headerName}>The Hair Studio</Text>
+            </View>
+            <View style={styles.headerRight}>
+              <TouchableOpacity style={styles.notifBtn} onPress={() => { setActiveTab('bookings'); markAllNotificationsRead(); }}>
+                {totalAlerts > 0 && (
+                  <View style={[styles.notifBadge, unreadCancellations.length > 0 && { backgroundColor: '#e74c3c' }]}>
+                    <Text style={styles.notifBadgeText}>{totalAlerts}</Text>
+                  </View>
+                )}
+                <Text style={styles.notifIcon}>🔔</Text>
+              </TouchableOpacity>
+              {isPushSupported() && (
+                <TouchableOpacity style={styles.logoutBtn} onPress={handleTogglePush}>
+                  <Text style={styles.logoutIcon}>{pushEnabled ? '🔔' : '🔕'}</Text>
+                </TouchableOpacity>
               )}
-              <Text style={styles.notifIcon}>🔔</Text>
-            </TouchableOpacity>
-            {isPushSupported() && (
-              <TouchableOpacity style={styles.logoutBtn} onPress={handleTogglePush}>
-                <Text style={styles.logoutIcon}>{pushEnabled ? '🔔' : '🔕'}</Text>
+              <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout}>
+                <Text style={styles.logoutIcon}>🚪</Text>
               </TouchableOpacity>
-            )}
-            <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout}>
-              <Text style={styles.logoutIcon}>🚪</Text>
-            </TouchableOpacity>
+            </View>
           </View>
-        </View>
 
-        {/* Tab Bar */}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tabBarScroll}>
-          <View style={styles.tabBar}>
-            {TABS.map(tab => (
-              <TouchableOpacity
-                key={tab.id}
-                style={[styles.tabBtn, activeTab === tab.id && styles.tabBtnActive]}
-                onPress={() => setActiveTab(tab.id)}
-              >
-                <Text style={styles.tabIcon}>{tab.icon}</Text>
-                <Text style={[styles.tabLabel, activeTab === tab.id && styles.tabLabelActive]}>
-                  {tab.label}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-        </ScrollView>
-      </LinearGradient>
+          {/* Tab Bar */}
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tabBarScroll}>
+            <View style={styles.tabBar}>
+              {TABS.map(tab => (
+                <TouchableOpacity
+                  key={tab.id}
+                  style={[styles.tabBtn, activeTab === tab.id && styles.tabBtnActive]}
+                  onPress={() => setActiveTab(tab.id)}
+                >
+                  <Text style={styles.tabIcon}>{tab.icon}</Text>
+                  <Text style={[styles.tabLabel, activeTab === tab.id && styles.tabLabelActive]}>
+                    {tab.label}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </ScrollView>
+        </LinearGradient>
+      )}
 
       <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
 
         {/* OVERVIEW TAB */}
         {activeTab === 'overview' && (
           <View>
-            {/* Riquadro principale revenue */}
+            {/* Riquadro principale revenue (incassi nascosti per privacy — tap occhio per mostrare) */}
             <LinearGradient colors={['#C9A84C', '#A87C30']} style={styles.revenueCard}>
               <View style={styles.revenueTop}>
                 <Text style={styles.revenueLabel}>Incasso del Mese</Text>
-                {pageViews > 0 && (
-                  <View style={styles.growthBadge}>
-                    <Text style={styles.growthText}>👁 {pageViews} visite</Text>
-                  </View>
-                )}
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  {pageViews > 0 && (
+                    <View style={styles.growthBadge}>
+                      <Text style={styles.growthText}>👁 {pageViews} visite</Text>
+                    </View>
+                  )}
+                  <TouchableOpacity onPress={toggleRevenue} style={styles.eyeBtn} activeOpacity={0.7}>
+                    <Text style={styles.eyeIcon}>{showRevenue ? '🙈' : '👁'}</Text>
+                  </TouchableOpacity>
+                </View>
               </View>
-              <Text style={styles.revenueValue}>€{monthRevenue}</Text>
+              <Text style={styles.revenueValue}>{money(monthRevenue)}</Text>
               <View style={styles.revenueRow}>
                 <View style={styles.revenueItem}>
                   <Text style={styles.revItemLabel}>Oggi</Text>
-                  <Text style={styles.revItemValue}>€{todayRevenue}</Text>
+                  <Text style={styles.revItemValue}>{money(todayRevenue)}</Text>
                 </View>
                 <View style={styles.revenueDivider} />
                 <View style={styles.revenueItem}>
                   <Text style={styles.revItemLabel}>Settimana</Text>
-                  <Text style={styles.revItemValue}>€{weekRevenue}</Text>
+                  <Text style={styles.revItemValue}>{money(weekRevenue)}</Text>
                 </View>
                 <View style={styles.revenueDivider} />
                 <View style={styles.revenueItem}>
                   <Text style={styles.revItemLabel}>Mese</Text>
-                  <Text style={styles.revItemValue}>€{monthRevenue}</Text>
+                  <Text style={styles.revItemValue}>{money(monthRevenue)}</Text>
                 </View>
               </View>
             </LinearGradient>
@@ -449,6 +493,8 @@ export default function AdminDashboard({ navigation }) {
                   key={booking.id}
                   booking={booking}
                   onConfirmFull={handleConfirmFull}
+                  onCancel={handleCancelBookingAdmin}
+                  money={money}
                 />
               ))}
             </View>
@@ -480,6 +526,7 @@ export default function AdminDashboard({ navigation }) {
                     key={notif.id}
                     notif={notif}
                     onRead={() => markNotificationRead(notif.id)}
+                    money={money}
                   />
                 ))}
                 <View style={{ height: 20 }} />
@@ -494,7 +541,9 @@ export default function AdminDashboard({ navigation }) {
                     key={booking.id}
                     booking={booking}
                     onConfirmFull={handleConfirmFull}
+                    onCancel={handleCancelBookingAdmin}
                     showActions
+                    money={money}
                   />
                 ))}
                 <View style={{ height: 16 }} />
@@ -714,7 +763,7 @@ export default function AdminDashboard({ navigation }) {
                     </View>
                     <View style={styles.serviceStatRight}>
                       <Text style={[styles.serviceStatPct, { color: item.color }]}>{item.pct}%</Text>
-                      <Text style={styles.serviceStatRev}>€{item.revenue}</Text>
+                      <Text style={styles.serviceStatRev}>{money(item.revenue)}</Text>
                     </View>
                   </View>
                 ))
@@ -737,7 +786,7 @@ export default function AdminDashboard({ navigation }) {
               <Text style={styles.sectionTitle}>KPI Reali</Text>
               <View style={styles.kpiGrid}>
                 {[
-                  { label: 'Scontrino medio', value: activeBookings.length ? `€${(sumRevenue(activeBookings) / activeBookings.length).toFixed(1)}` : '€0', icon: '💳' },
+                  { label: 'Scontrino medio', value: activeBookings.length ? money((sumRevenue(activeBookings) / activeBookings.length).toFixed(1)) : money(0), icon: '💳' },
                   { label: 'Prenotazioni totali', value: activeBookings.length, icon: '📋' },
                   { label: 'In attesa', value: pendingBookings.length, icon: '⏳' },
                   { label: 'Confermate', value: confirmedBookings.length, icon: '✅' },
@@ -761,7 +810,7 @@ export default function AdminDashboard({ navigation }) {
   );
 }
 
-function CancellationCard({ notif, onRead }) {
+function CancellationCard({ notif, onRead, money = (a) => `€${a}` }) {
   const dateStr = notif.date || '';
   const timeStr = notif.time || '';
   const ts = notif.timestamp ? new Date(notif.timestamp).toLocaleString('it-IT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
@@ -779,7 +828,7 @@ function CancellationCard({ notif, onRead }) {
         </View>
       </View>
       <View style={styles.cancellationRight}>
-        <Text style={styles.cancellationPrice}>€{notif.price}</Text>
+        <Text style={styles.cancellationPrice}>{money(notif.price)}</Text>
         {!notif.read && (
           <TouchableOpacity style={styles.readBtn} onPress={onRead}>
             <Text style={styles.readBtnText}>Visto ✓</Text>
@@ -793,7 +842,7 @@ function CancellationCard({ notif, onRead }) {
   );
 }
 
-function BookingRow({ booking, onConfirmFull, showActions }) {
+function BookingRow({ booking, onConfirmFull, onCancel, showActions, money = (a) => `€${a}` }) {
   const statusColor = booking.status === 'confirmed' ? '#2ecc71' : '#f39c12';
   const statusLabel = booking.status === 'confirmed' ? '✅ Confermato' : '⏳ In attesa';
 
@@ -809,15 +858,25 @@ function BookingRow({ booking, onConfirmFull, showActions }) {
         <Text style={[styles.bookingStatus, { color: statusColor }]}>{statusLabel}</Text>
       </View>
       <View style={styles.bookingRight}>
-        <Text style={styles.bookingPrice}>€{booking.price}</Text>
-        {showActions && booking.status === 'pending' && (
-          <TouchableOpacity
-            style={styles.confirmMiniBtn}
-            onPress={() => onConfirmFull(booking)}
-          >
-            <Text style={styles.confirmMiniBtnText}>Conferma</Text>
-          </TouchableOpacity>
-        )}
+        <Text style={styles.bookingPrice}>{money(booking.price)}</Text>
+        <View style={{ flexDirection: 'row', gap: 6, marginTop: 6 }}>
+          {showActions && booking.status === 'pending' && (
+            <TouchableOpacity
+              style={styles.confirmMiniBtn}
+              onPress={() => onConfirmFull(booking)}
+            >
+              <Text style={styles.confirmMiniBtnText}>✓ Conferma</Text>
+            </TouchableOpacity>
+          )}
+          {onCancel && booking.status !== 'cancelled' && (
+            <TouchableOpacity
+              style={styles.cancelMiniBtn}
+              onPress={() => onCancel(booking)}
+            >
+              <Text style={styles.cancelMiniBtnText}>✕ Annulla</Text>
+            </TouchableOpacity>
+          )}
+        </View>
       </View>
     </View>
   );
@@ -865,6 +924,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10, paddingVertical: 4,
   },
   growthText: { color: '#000000', fontWeight: '800', fontSize: 12 },
+  eyeBtn: {
+    backgroundColor: 'rgba(0,0,0,0.2)', borderRadius: 10,
+    paddingHorizontal: 10, paddingVertical: 4,
+    minWidth: 38, alignItems: 'center',
+  },
+  eyeIcon: { fontSize: 16 },
   revenueValue: { color: '#000000', fontSize: 42, fontWeight: '900', marginBottom: 16 },
   revenueRow: { flexDirection: 'row', backgroundColor: 'rgba(0,0,0,0.1)', borderRadius: 12, padding: 12 },
   revenueItem: { flex: 1, alignItems: 'center' },
@@ -933,6 +998,12 @@ const styles = StyleSheet.create({
   bookingStatus: { fontSize: 11, marginTop: 2 },
   bookingRight: { alignItems: 'flex-end', gap: 6 },
   bookingPrice: { color: '#C9A84C', fontWeight: '900', fontSize: 16 },
+  cancelMiniBtn: {
+    backgroundColor: 'rgba(231,76,60,0.18)', borderRadius: 8,
+    borderWidth: 1, borderColor: 'rgba(231,76,60,0.5)',
+    paddingHorizontal: 10, paddingVertical: 6,
+  },
+  cancelMiniBtnText: { color: '#e74c3c', fontWeight: '700', fontSize: 11 },
   confirmMiniBtn: {
     backgroundColor: '#C9A84C', borderRadius: 8,
     paddingHorizontal: 10, paddingVertical: 5,
