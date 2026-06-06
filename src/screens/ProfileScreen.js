@@ -8,7 +8,6 @@ import { SALON_INFO } from '../data/appData';
 import { supabase } from '../config/supabase';
 import { buildGoogleCalendarUrl, downloadICS } from '../utils/emailService';
 import { SERVICES } from '../data/appData';
-import { logout as authLogout } from '../utils/authService';
 
 function StarRating({ bookingId, rating, onRate }) {
   return (
@@ -125,7 +124,6 @@ export default function ProfileScreen({ navigation }) {
   const handleLogout = async () => {
     const doLogout = async () => {
       try { await logout(); } catch (_) {}      // context cleanup
-      try { await authLogout({ redirect: Platform.OS === 'web' }); } catch (_) {}
       if (Platform.OS !== 'web') navigation.replace('Login');
     };
     if (Platform.OS === 'web') {
