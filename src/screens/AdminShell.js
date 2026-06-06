@@ -98,8 +98,8 @@ export default function AdminShell({ navigation }) {
           isMobile && styles.sidebarOverlay,
         ]}>
           <View style={styles.brand}>
-            <Text style={styles.brandIcon}>✂️</Text>
-            {isDesktop && <Text style={styles.brandText}>The Hair Studio</Text>}
+            <Text allowFontScaling={false} style={styles.brandIcon}>✂️</Text>
+            {isDesktop && <Text allowFontScaling={false} numberOfLines={1} style={styles.brandText}>The Hair Studio</Text>}
           </View>
 
           <View style={styles.navList}>
@@ -114,13 +114,13 @@ export default function AdminShell({ navigation }) {
                   activeOpacity={0.7}
                 >
                   <View style={styles.navIconWrap}>
-                    <Text style={[styles.navIcon, active && styles.navIconActive]}>{t.icon}</Text>
+                    <Text allowFontScaling={false} style={[styles.navIcon, active && styles.navIconActive]}>{t.icon}</Text>
                     {badge && (
-                      <View style={styles.navBadge}><Text style={styles.navBadgeText}>{badge}</Text></View>
+                      <View style={styles.navBadge}><Text allowFontScaling={false} style={styles.navBadgeText}>{badge}</Text></View>
                     )}
                   </View>
                   {(isDesktop || isMobile) && (
-                    <Text style={[styles.navLabel, active && styles.navLabelActive]}>{t.label}</Text>
+                    <Text allowFontScaling={false} numberOfLines={1} style={[styles.navLabel, active && styles.navLabelActive]}>{t.label}</Text>
                   )}
                 </TouchableOpacity>
               );
@@ -149,10 +149,10 @@ export default function AdminShell({ navigation }) {
           <View style={styles.topbarLeft}>
             {isMobile && (
               <TouchableOpacity onPress={() => setSidebarOpen(true)} style={styles.iconBtn}>
-                <Text style={styles.iconBtnIcon}>☰</Text>
+                <Text allowFontScaling={false} style={styles.iconBtnIcon}>☰</Text>
               </TouchableOpacity>
             )}
-            <Text style={styles.topbarTitle}>{tabLabel.toUpperCase()}</Text>
+            <Text allowFontScaling={false} numberOfLines={1} style={styles.topbarTitle}>{tabLabel.toUpperCase()}</Text>
           </View>
           <View style={styles.topbarRight}>
             <TouchableOpacity
@@ -160,15 +160,15 @@ export default function AdminShell({ navigation }) {
               onPress={() => setTab('notifiche')}
             >
               {alertsCount > 0 && (
-                <View style={styles.topBadge}><Text style={styles.topBadgeText}>{alertsCount}</Text></View>
+                <View style={styles.topBadge}><Text allowFontScaling={false} style={styles.topBadgeText}>{alertsCount}</Text></View>
               )}
-              <Text style={styles.iconBtnIcon}>🔔</Text>
+              <Text allowFontScaling={false} style={styles.iconBtnIcon}>🔔</Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={[styles.iconBtn, styles.profileBtn]}
               onPress={() => setProfileOpen(true)}
             >
-              <Text style={styles.profileInitial}>{(currentUser?.name?.[0] || 'A').toUpperCase()}</Text>
+              <Text allowFontScaling={false} style={styles.profileInitial}>{(currentUser?.name?.[0] || 'A').toUpperCase()}</Text>
             </TouchableOpacity>
           </View>
         </View>
