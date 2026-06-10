@@ -16,6 +16,7 @@ import BookingScreen from '../screens/BookingScreen';
 import PeriodicBookingScreen from '../screens/PeriodicBookingScreen';
 import ProfileScreen from '../screens/ProfileScreen';
 import ContactsScreen from '../screens/ContactsScreen';
+import AIAgentScreen from '../screens/AIAgentScreen';
 import AdminShell from '../screens/AdminShell';
 import { useApp } from '../context/AppContext';
 
@@ -26,7 +27,7 @@ const navigationRef = createNavigationContainerRef();
 const MAIN_TABS = [
   { name: 'Home',            icon: '🏠', label: 'Home' },
   { name: 'Booking',         icon: '📅', label: 'Prenota' },
-  { name: 'PeriodicBooking', icon: '🔄', label: 'Periodica' },
+  { name: 'AIAgent',         icon: '🤖', label: 'AI' },
   { name: 'Profile',         icon: '📋', label: 'Le Mie' },
   { name: 'Contacts',        icon: 'ℹ️',  label: 'Info' },
 ];
@@ -145,7 +146,7 @@ function MainTabs() {
     >
       <Tab.Screen name="Home"            component={HomeScreen} />
       <Tab.Screen name="Booking"         component={BookingScreen} />
-      <Tab.Screen name="PeriodicBooking" component={PeriodicBookingScreen} />
+      <Tab.Screen name="AIAgent"         component={AIAgentScreen} />
       <Tab.Screen name="Profile"         component={ProfileScreen} />
       <Tab.Screen name="Contacts"        component={ContactsScreen} />
     </Tab.Navigator>
