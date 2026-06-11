@@ -2,9 +2,55 @@
 <html lang="it">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+  <!-- Zoom ABILITATO (accessibilità): chi ha bisogno può ingrandire fino a 5x.
+       maximum-scale alto + user-scalable=yes per non bloccare il pinch-zoom. -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5, user-scalable=yes, viewport-fit=cover" />
   <title>The Hair Studio</title>
-  <meta name="description" content="Prenota il tuo appuntamento al The Hair Studio – Noci (BA)" />
+  <meta name="description" content="Prenota il tuo appuntamento al The Hair Studio – Noci (BA). Angelo, Pietro e Domenico ti aspettano per il miglior taglio uomo e barba." />
+
+  <!-- SEO Locale & Schema Markup -->
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "BarberShop",
+      "name": "The Hair Studio",
+      "image": "https://the-hair-studio.vercel.app/logo512.png",
+      "@id": "https://the-hair-studio.vercel.app",
+      "url": "https://the-hair-studio.vercel.app",
+      "telephone": "+39080XXXXXX",
+      "priceRange": "€€",
+      "address": {
+        "@type": "PostalAddress",
+        "streetAddress": "Via Noci",
+        "addressLocality": "Noci",
+        "postalCode": "70015",
+        "addressRegion": "BA",
+        "addressCountry": "IT"
+      },
+      "geo": {
+        "@type": "GeoCoordinates",
+        "latitude": 40.793,
+        "longitude": 17.124
+      },
+      "openingHoursSpecification": [
+        {
+          "@type": "OpeningHoursSpecification",
+          "dayOfWeek": ["Tuesday", "Wednesday", "Thursday", "Friday"],
+          "opens": "09:00",
+          "closes": "21:00"
+        },
+        {
+          "@type": "OpeningHoursSpecification",
+          "dayOfWeek": "Saturday",
+          "opens": "08:00",
+          "closes": "20:30"
+        }
+      ],
+      "sameAs": [
+        "https://www.instagram.com/thehairstudio_noci"
+      ]
+    }
+  </script>
 
   <!-- PWA Manifest -->
   <link rel="manifest" href="/manifest.json" />
@@ -33,6 +79,11 @@
       margin: 0;
       display: flex;
       flex-direction: column;
+      /* Evita che l'impostazione "caratteri grandi" del telefono gonfi i testi
+         oltre il design e tagli tab/funzioni. L'utente può comunque ingrandire
+         tutto in modo proporzionale con il pinch-zoom (ora abilitato). */
+      -webkit-text-size-adjust: 100%;
+      text-size-adjust: 100%;
     }
     body {
       background: #0A0A0A;
@@ -53,12 +104,12 @@
     }
     #pwa-boot.is-hidden { opacity: 0; }
     #pwa-boot .logo {
-      width: 96px; height: 96px; border-radius: 48px;
-      background: rgba(201,168,76,0.15);
-      border: 2px solid #C9A84C;
-      display: flex; align-items: center; justify-content: center;
-      font-size: 48px; color: #C9A84C;
+      width: 132px; height: 132px; border-radius: 28px;
+      object-fit: cover;
+      box-shadow: 0 10px 34px rgba(0,0,0,0.5);
+      animation: bootpulse 1.6s ease-in-out infinite;
     }
+    @keyframes bootpulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.05); } }
     #pwa-error {
       position: fixed; top: 0; left: 0; right: 0;
       background: #2a0000; color: #ff7070;
@@ -74,7 +125,7 @@
 </head>
 <body>
   <div id="root"></div>
-  <div id="pwa-boot" aria-hidden="true"><div class="logo">&#9986;</div></div>
+  <div id="pwa-boot" aria-hidden="true"><img class="logo" src="/logo512.png" alt="The Hair Studio" /></div>
 
   <!-- Error capture GLOBALE: cattura QUALSIASI errore JS (sync, async,
        promise rejection) e lo mostra a schermo. -->

@@ -4,6 +4,8 @@ import {
   Linking, Platform, StatusBar,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useApp } from '../context/AppContext';
+import { getPalette } from '../theme';
 
 const WHATSAPP_NUMBER = '393494490632';
 const DEV_EMAIL = 'vincedurante@gmail.com';
@@ -37,16 +39,19 @@ const FEATURES = [
 ];
 
 export default function ContactsScreen() {
+  const { theme } = useApp();
+  const c = getPalette(theme);
+  const heroColors = c.isDark ? ['#0A0A0A', '#141414'] : ['#FBFAF7', '#F1E9D8'];
   return (
-    <View style={styles.container}>
-      <StatusBar barStyle="light-content" />
+    <View style={[styles.container, { backgroundColor: c.bg1 }]}>
+      <StatusBar barStyle={c.isDark ? 'light-content' : 'dark-content'} />
 
-      <LinearGradient colors={['#0A0A0A', '#141414']} style={styles.header}>
+      <LinearGradient colors={heroColors} style={styles.header}>
         <View style={styles.avatar}>
           <Text style={styles.avatarIcon}>💻</Text>
         </View>
-        <Text style={styles.devName}>{DEV_NAME}</Text>
-        <Text style={styles.devTagline}>Sviluppatore App Mobile</Text>
+        <Text style={[styles.devName, { color: c.textPrimary }]}>{DEV_NAME}</Text>
+        <Text style={[styles.devTagline, { color: c.textSecondary }]}>Sviluppatore App Mobile</Text>
 
         <View style={styles.badgeRow}>
           {[
@@ -72,10 +77,10 @@ export default function ContactsScreen() {
               style={styles.promoGrad}
             >
               <Text style={styles.promoEmoji}>🚀</Text>
-              <Text style={styles.promoTitle}>
+              <Text style={[styles.promoTitle, { color: c.textPrimary }]}>
                 Realizzazione app personalizzate{'\n'}per la tua attività
               </Text>
-              <Text style={styles.promoDesc}>
+              <Text style={[styles.promoDesc, { color: c.textSecondary }]}>
                 Ti è piaciuta questa app? Posso crearne una su misura per il tuo salone,
                 negozio, studio o qualsiasi attività commerciale.{'\n\n'}
                 Design professionale, prenotazioni online, gestione clienti e molto altro.
@@ -86,14 +91,14 @@ export default function ContactsScreen() {
 
         {/* Cosa offro */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Cosa include</Text>
-          <View style={styles.featureCard}>
+          <Text style={[styles.sectionTitle, { color: c.textPrimary }]}>Cosa include</Text>
+          <View style={[styles.featureCard, { backgroundColor: c.surface, borderColor: c.border }]}>
             {FEATURES.map((item, i) => (
-              <View key={i} style={[styles.featureRow, i > 0 && styles.featureRowBorder]}>
+              <View key={i} style={[styles.featureRow, i > 0 && styles.featureRowBorder, i > 0 && { borderTopColor: c.border }]}>
                 <View style={styles.featureIconWrap}>
                   <Text style={styles.featureEmoji}>{item.emoji}</Text>
                 </View>
-                <Text style={styles.featureText}>{item.text}</Text>
+                <Text style={[styles.featureText, { color: c.textSecondary }]}>{item.text}</Text>
               </View>
             ))}
           </View>
@@ -101,31 +106,31 @@ export default function ContactsScreen() {
 
         {/* Contatti */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Contatti</Text>
-          <View style={styles.salonCard}>
+          <Text style={[styles.sectionTitle, { color: c.textPrimary }]}>Contatti</Text>
+          <View style={[styles.salonCard, { backgroundColor: c.surface, borderColor: c.goldBorder }]}>
 
             <TouchableOpacity style={styles.infoRow} onPress={openEmail}>
               <View style={styles.infoIconWrap}>
                 <Text style={styles.infoEmoji}>📧</Text>
               </View>
               <View style={styles.infoTextWrap}>
-                <Text style={styles.infoLabel}>Email</Text>
-                <Text style={[styles.infoText, { color: '#C9A84C' }]}>{DEV_EMAIL}</Text>
+                <Text style={[styles.infoLabel, { color: c.textMuted }]}>Email</Text>
+                <Text style={[styles.infoText, { color: c.gold }]}>{DEV_EMAIL}</Text>
               </View>
-              <Text style={styles.chevron}>›</Text>
+              <Text style={[styles.chevron, { color: c.textMuted }]}>›</Text>
             </TouchableOpacity>
 
-            <View style={styles.rowDivider} />
+            <View style={[styles.rowDivider, { backgroundColor: c.border }]} />
 
             <TouchableOpacity style={styles.infoRow} onPress={openWhatsApp}>
               <View style={[styles.infoIconWrap, { backgroundColor: 'rgba(37,211,102,0.1)' }]}>
                 <Text style={styles.infoEmoji}>💬</Text>
               </View>
               <View style={styles.infoTextWrap}>
-                <Text style={styles.infoLabel}>WhatsApp</Text>
-                <Text style={styles.infoText}>Scrivimi direttamente</Text>
+                <Text style={[styles.infoLabel, { color: c.textMuted }]}>WhatsApp</Text>
+                <Text style={[styles.infoText, { color: c.textSecondary }]}>Scrivimi direttamente</Text>
               </View>
-              <Text style={styles.chevron}>›</Text>
+              <Text style={[styles.chevron, { color: c.textMuted }]}>›</Text>
             </TouchableOpacity>
 
           </View>
@@ -150,7 +155,7 @@ export default function ContactsScreen() {
           </TouchableOpacity>
         </View>
 
-        <Text style={styles.footerNote}>
+        <Text style={[styles.footerNote, { color: c.textMuted }]}>
           Questa app è stata realizzata da {DEV_NAME}.{'\n'}
           Rispondo entro 24 ore lavorative.
         </Text>

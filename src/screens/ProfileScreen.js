@@ -4,6 +4,7 @@ import {
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useApp } from '../context/AppContext';
+import { getPalette } from '../theme';
 import { SALON_INFO } from '../data/appData';
 import { supabase } from '../config/supabase';
 import { buildGoogleCalendarUrl, downloadICS } from '../utils/emailService';
@@ -25,12 +26,15 @@ function StarRating({ bookingId, rating, onRate }) {
 }
 
 export default function ProfileScreen({ navigation }) {
-  const { currentUser, logout, bookings, periodicBookings, cancelBooking, cancelPeriodicSeries, fetchBookings } = useApp();
+  const { currentUser, logout, bookings, periodicBookings, cancelBooking, cancelPeriodicSeries, fetchBookings, theme } = useApp();
+  const c = getPalette(theme);
+  const heroColors = c.isDark ? ['#0A0A0A', '#141414'] : ['#FBFAF7', '#F1E9D8'];
   const [showInfo, setShowInfo]         = useState(false);
   const [ratings, setRatings]           = useState({});
   const [phoneInput, setPhoneInput]     = useState('');
   const [isEditingPhone, setIsEditing]  = useState(false);
   const [phoneSaving, setPhoneSaving]   = useState(false);
+  const [bookingTab, setBookingTab]     = useState('active'); // 'active' | 'history'
 
   useEffect(() => { fetchBookings(); }, []);
 
@@ -74,15 +78,52 @@ export default function ProfileScreen({ navigation }) {
     } catch (_) {}
   };
 
-  const handleCancelBooking = (bookingId) => {
+  // Ore mancanti all'appuntamento (negativo = già passato)
+  const hoursUntil = (b) => {
+    if (!b?.date) return Infinity;
+    const dt = new Date(`${b.date}T${(b.time || '00:00')}:00`);
+    return (dt.getTime() - Date.now()) / 3600000;
+  };
+  // È davvero "tua" (creata dal tuo account) solo se combacia il client_id.
+  // Le prenotazioni agganciate solo per NOME (walk-in creati dal salone, clienti
+  // importati) NON sono annullabili dall'utente: lo impedisce anche la RLS.
+  const isOwned = (b) => !!(currentUser?.id && b.clientId && b.clientId === currentUser.id);
+  // Annullabile solo se è tua e fino a 2 ore prima dell'orario
+  const canCancel = (b) => b.status !== 'cancelled' && isOwned(b) && hoursUntil(b) >= 2;
+
+  const doCancel = async (id) => {
+    try {
+      await cancelBooking(id);
+    } catch (e) {
+      const msg = (e?.message || '').includes('Permessi')
+        ? 'Questa prenotazione è stata registrata dal salone: per annullarla chiama direttamente il salone.'
+        : ('Non è stato possibile annullare: ' + (e?.message || 'riprova'));
+      if (Platform.OS === 'web') window.alert('⚠️ ' + msg);
+      else Alert.alert('Annullamento non riuscito', msg);
+    }
+  };
+
+  const handleCancelBooking = (b) => {
+    if (!isOwned(b)) {
+      const msg = 'Questa prenotazione è stata registrata dal salone, quindi non puoi annullarla dall\'app. Chiama il salone per modificarla.';
+      if (Platform.OS === 'web') window.alert('🏪 Gestita dal salone\n\n' + msg);
+      else Alert.alert('Gestita dal salone', msg);
+      return;
+    }
+    if (!canCancel(b)) {
+      const msg = 'Le prenotazioni si possono annullare fino a 2 ore prima dell\'orario.\nPer un\'urgenza chiama direttamente il salone.';
+      if (Platform.OS === 'web') window.alert('⏰ Troppo tardi\n\n' + msg);
+      else Alert.alert('Troppo tardi', msg);
+      return;
+    }
     if (Platform.OS === 'web') {
       if (window.confirm('Vuoi annullare questa prenotazione?')) {
-        cancelBooking(bookingId);
+        doCancel(b.id);
       }
     } else {
       Alert.alert('Annulla prenotazione', 'Sei sicuro di voler annullare?', [
         { text: 'No', style: 'cancel' },
-        { text: 'Sì, annulla', style: 'destructive', onPress: () => cancelBooking(bookingId) },
+        { text: 'Sì, annulla', style: 'destructive', onPress: () => doCancel(b.id) },
       ]);
     }
   };
@@ -94,7 +135,23 @@ export default function ProfileScreen({ navigation }) {
       (b.clientName && currentUser?.name && b.clientName === currentUser.name);
     return mine && !b.isPeriodic;
   });
-  const userBookings = myBookings;
+  // Timestamp inizio/fine appuntamento (per ordine temporale e per capire se è scaduto)
+  const bkStart = (b) => new Date(`${b.date}T${(b.time || '00:00')}:00`).getTime();
+  const bkEnd = (b) => {
+    const svc = SERVICES.find(s => s.name === b.service);
+    const dur = svc?.duration ?? ((b.slots || 1) * 30);
+    return bkStart(b) + dur * 60000;
+  };
+  const isExpired = (b) => bkEnd(b) < Date.now();
+  // ATTIVE = future/in corso e non annullate → la più vicina in alto
+  const activeBookings = myBookings
+    .filter(b => b.status !== 'cancelled' && !isExpired(b))
+    .sort((a, b) => bkStart(a) - bkStart(b));
+  // STORICO = scadute o annullate → la più recente in alto
+  const historyBookings = myBookings
+    .filter(b => b.status === 'cancelled' || isExpired(b))
+    .sort((a, b) => bkStart(b) - bkStart(a));
+  const shownBookings = bookingTab === 'active' ? activeBookings : historyBookings;
 
   const myPeriodicBookings = periodicBookings.filter(b =>
     (currentUser?.id && b.clientId === currentUser.id) ||
@@ -149,29 +206,29 @@ export default function ProfileScreen({ navigation }) {
   };
 
   return (
-    <View style={styles.container}>
-      <LinearGradient colors={['#0A0A0A', '#141414']} style={styles.header}>
+    <View style={[styles.container, { backgroundColor: c.bg1 }]}>
+      <LinearGradient colors={heroColors} style={styles.header}>
         <View style={styles.avatar}>
           <Text style={styles.avatarIcon}>👤</Text>
         </View>
-        <Text style={styles.userName}>{currentUser?.name || 'Ospite'}</Text>
-        <Text style={styles.userEmail}>{currentUser?.email || currentUser?.phone || ''}</Text>
+        <Text style={[styles.userName, { color: c.textPrimary }]}>{currentUser?.name || 'Ospite'}</Text>
+        <Text style={[styles.userEmail, { color: c.textSecondary }]}>{currentUser?.email || currentUser?.phone || ''}</Text>
 
         {/* Stats personali */}
-        <View style={styles.personalStats}>
+        <View style={[styles.personalStats, { backgroundColor: c.surface, borderColor: c.goldBorder }]}>
           <View style={styles.pStatItem}>
-            <Text style={styles.pStatValue}>{userBookings.length || 0}</Text>
-            <Text style={styles.pStatLabel}>Prenotazioni</Text>
+            <Text style={[styles.pStatValue, { color: c.gold }]}>{myBookings.length || 0}</Text>
+            <Text style={[styles.pStatLabel, { color: c.textMuted }]}>Prenotazioni</Text>
           </View>
-          <View style={styles.pStatDivider} />
+          <View style={[styles.pStatDivider, { backgroundColor: c.border }]} />
           <View style={styles.pStatItem}>
-            <Text style={styles.pStatValue}>{myPeriodicBookings.length}</Text>
-            <Text style={styles.pStatLabel}>Abbonamenti</Text>
+            <Text style={[styles.pStatValue, { color: c.gold }]}>{myPeriodicBookings.length}</Text>
+            <Text style={[styles.pStatLabel, { color: c.textMuted }]}>Abbonamenti</Text>
           </View>
-          <View style={styles.pStatDivider} />
+          <View style={[styles.pStatDivider, { backgroundColor: c.border }]} />
           <View style={styles.pStatItem}>
-            <Text style={styles.pStatValue}>⭐ {SALON_INFO.rating}</Text>
-            <Text style={styles.pStatLabel}>Rating salon</Text>
+            <Text style={[styles.pStatValue, { color: c.gold }]}>⭐ {SALON_INFO.rating}</Text>
+            <Text style={[styles.pStatLabel, { color: c.textMuted }]}>Rating salon</Text>
           </View>
         </View>
       </LinearGradient>
@@ -180,25 +237,56 @@ export default function ProfileScreen({ navigation }) {
 
         {/* Le mie prenotazioni */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Le Mie Prenotazioni</Text>
-          {userBookings.length === 0 ? (
+          <Text style={[styles.sectionTitle, { color: c.textPrimary }]}>Le Mie Prenotazioni</Text>
+
+          {/* Selettore: Attive / Storico */}
+          <View style={[styles.bookingTabs, { backgroundColor: c.surface, borderColor: c.border }]}>
+            <TouchableOpacity
+              style={[styles.bookingTab, bookingTab === 'active' && [styles.bookingTabOn, { backgroundColor: c.gold }]]}
+              onPress={() => setBookingTab('active')}
+            >
+              <Text style={[styles.bookingTabText, { color: bookingTab === 'active' ? '#221a08' : c.textSecondary }]}>
+                In corso ({activeBookings.length})
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.bookingTab, bookingTab === 'history' && [styles.bookingTabOn, { backgroundColor: c.gold }]]}
+              onPress={() => setBookingTab('history')}
+            >
+              <Text style={[styles.bookingTabText, { color: bookingTab === 'history' ? '#221a08' : c.textSecondary }]}>
+                Storico ({historyBookings.length})
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          {shownBookings.length === 0 ? (
             <View style={styles.emptyState}>
-              <Text style={styles.emptyIcon}>📅</Text>
-              <Text style={styles.emptyText}>Nessuna prenotazione ancora</Text>
-              <TouchableOpacity
-                style={styles.emptyBtn}
-                onPress={() => navigation.navigate('Booking')}
-              >
-                <Text style={styles.emptyBtnText}>Prenota ora →</Text>
-              </TouchableOpacity>
+              <Text style={styles.emptyIcon}>{bookingTab === 'active' ? '📅' : '🗂️'}</Text>
+              <Text style={styles.emptyText}>
+                {bookingTab === 'active' ? 'Nessuna prenotazione in corso' : 'Nessuna prenotazione passata'}
+              </Text>
+              {bookingTab === 'active' && (
+                <TouchableOpacity
+                  style={styles.emptyBtn}
+                  onPress={() => navigation.navigate('Booking')}
+                >
+                  <Text style={styles.emptyBtnText}>Prenota ora →</Text>
+                </TouchableOpacity>
+              )}
             </View>
           ) : (
-            userBookings.map(b => (
-              <View key={b.id} style={[styles.bookingCard, b.status === 'cancelled' && styles.bookingCardCancelled]}>
+            shownBookings.map(b => (
+              <View key={b.id} style={[styles.bookingCard, { backgroundColor: c.surface, borderColor: c.border }, b.status === 'cancelled' && styles.bookingCardCancelled]}>
                 <View style={styles.bookingLeft}>
-                  <Text style={styles.bookingService}>{b.service}</Text>
-                  <Text style={styles.bookingDate}>{b.date} • {b.time}</Text>
+                  <Text style={[styles.bookingService, { color: c.textPrimary }]}>{b.service}</Text>
+                  <Text style={[styles.bookingDate, { color: c.textSecondary }]}>{b.date} • {b.time}</Text>
                   <Text style={styles.bookingBarber}>{b.barber}</Text>
+                  {b.status === 'pending' && (
+                    <Text style={styles.pendingNote}>
+                      ⏳ In attesa di conferma del barbiere. Quando viene accettata ricevi
+                      l'email e potrai aggiungerla al calendario.
+                    </Text>
+                  )}
                   {b.status === 'confirmed' && (
                     <StarRating
                       bookingId={b.id}
@@ -240,18 +328,27 @@ export default function ProfileScreen({ navigation }) {
                   <Text style={styles.bookingPrice}>€{b.price}</Text>
                   <View style={[styles.statusBadge,
                     b.status === 'confirmed' && styles.statusConfirmed,
+                    b.status === 'pending' && styles.statusPending,
                     b.status === 'cancelled' && styles.statusCancelled]}>
-                    <Text style={styles.statusText}>
-                      {b.status === 'confirmed' ? 'Conf.' : b.status === 'cancelled' ? 'Ann.' : 'Pend.'}
+                    <Text style={[styles.statusText,
+                      b.status === 'confirmed' && { color: '#2ecc71' },
+                      b.status === 'pending' && { color: '#f39c12' }]}>
+                      {b.status === 'confirmed' ? 'Confermata' : b.status === 'cancelled' ? 'Annullata' : 'In attesa'}
                     </Text>
                   </View>
-                  {b.status !== 'cancelled' && (
-                    <TouchableOpacity
-                      style={styles.cancelBtn}
-                      onPress={() => handleCancelBooking(b.id)}
-                    >
-                      <Text style={styles.cancelBtnText}>Annulla</Text>
-                    </TouchableOpacity>
+                  {b.status !== 'cancelled' && hoursUntil(b) > 0 && (
+                    !isOwned(b) ? (
+                      <Text style={styles.cancelLockNote}>🏪 Gestita dal salone</Text>
+                    ) : canCancel(b) ? (
+                      <TouchableOpacity
+                        style={styles.cancelBtn}
+                        onPress={() => handleCancelBooking(b)}
+                      >
+                        <Text style={styles.cancelBtnText}>Annulla</Text>
+                      </TouchableOpacity>
+                    ) : (
+                      <Text style={styles.cancelLockNote}>🔒 Annullabile fino a 2h prima</Text>
+                    )
                   )}
                 </View>
               </View>
@@ -262,7 +359,7 @@ export default function ProfileScreen({ navigation }) {
         {/* Abbonamenti attivi */}
         {myPeriodicBookings.length > 0 && (
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>🔄 Abbonamenti Attivi</Text>
+            <Text style={[styles.sectionTitle, { color: c.textPrimary }]}>🔄 Abbonamenti Attivi</Text>
             {myPeriodicBookings.map(pb => {
               const count = pb.nextDates?.length || 0;
               const next = pb.nextDates?.[0];
@@ -273,8 +370,10 @@ export default function ProfileScreen({ navigation }) {
                       <Text style={styles.periodicPeriod}>{pb.periodLabel}</Text>
                       <View style={styles.activeBadge}><Text style={styles.activeBadgeText}>ATTIVO 1 ANNO</Text></View>
                     </View>
-                    <Text style={styles.periodicDetail}>✂ {pb.service} • con {pb.barber}</Text>
-                    <Text style={styles.periodicTime}>🕐 {pb.time} fisso</Text>
+                    <Text style={[styles.periodicDetail, { color: c.textSecondary }]}>✂ {pb.service} • con {pb.barber}</Text>
+                    <Text style={[styles.periodicTime, { color: c.textMuted }]}>
+                      {pb.weekday != null ? `📅 ${['Domenica','Lunedì','Martedì','Mercoledì','Giovedì','Venerdì','Sabato'][pb.weekday]} • ` : ''}🕐 {pb.time} fisso
+                    </Text>
                     {count > 0 && (
                       <Text style={styles.periodicMeta}>
                         📅 {count} appuntamenti rimanenti{next ? ` • prossimo: ${next}` : ''}
@@ -295,53 +394,53 @@ export default function ProfileScreen({ navigation }) {
 
         {/* Info salone */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Il Salone</Text>
-          <View style={styles.salonCard}>
+          <Text style={[styles.sectionTitle, { color: c.textPrimary }]}>Il Salone</Text>
+          <View style={[styles.salonCard, { backgroundColor: c.surface, borderColor: c.goldBorder }]}>
             <View style={styles.salonLogoRow}>
               <View style={styles.salonLogoMini}>
                 <Text style={styles.salonLogoIcon}>✂</Text>
               </View>
               <View>
-                <Text style={styles.salonName}>{SALON_INFO.name}</Text>
-                <Text style={styles.salonRating}>⭐⭐⭐⭐⭐ {SALON_INFO.rating} ({SALON_INFO.reviewCount} recensioni)</Text>
+                <Text style={[styles.salonName, { color: c.textPrimary }]}>{SALON_INFO.name}</Text>
+                <Text style={[styles.salonRating, { color: c.textMuted }]}>⭐⭐⭐⭐⭐ {SALON_INFO.rating} ({SALON_INFO.reviewCount} recensioni)</Text>
               </View>
             </View>
 
             <TouchableOpacity style={styles.infoRow} onPress={openPhone}>
               <Text style={styles.infoIcon}>📞</Text>
-              <Text style={styles.infoText}>{SALON_INFO.phone}</Text>
-              <Text style={styles.infoArrow}>›</Text>
+              <Text style={[styles.infoText, { color: c.textSecondary }]}>{SALON_INFO.phone}</Text>
+              <Text style={[styles.infoArrow, { color: c.textMuted }]}>›</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={[styles.infoRow, { borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.05)' }]}
+              style={[styles.infoRow, { borderTopWidth: 1, borderTopColor: c.border }]}
               onPress={openMaps}
             >
               <Text style={styles.infoIcon}>📍</Text>
-              <Text style={[styles.infoText, { color: '#C9A84C' }]}>{SALON_INFO.address}, {SALON_INFO.city}</Text>
-              <Text style={styles.infoArrow}>›</Text>
+              <Text style={[styles.infoText, { color: c.gold }]}>{SALON_INFO.address}, {SALON_INFO.city}</Text>
+              <Text style={[styles.infoArrow, { color: c.textMuted }]}>›</Text>
             </TouchableOpacity>
 
-            <View style={[styles.infoRow, { borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.05)' }]}>
+            <View style={[styles.infoRow, { borderTopWidth: 1, borderTopColor: c.border }]}>
               <Text style={styles.infoIcon}>📸</Text>
-              <Text style={styles.infoText}>{SALON_INFO.instagram}</Text>
+              <Text style={[styles.infoText, { color: c.textSecondary }]}>{SALON_INFO.instagram}</Text>
             </View>
           </View>
         </View>
 
         {/* Numero di telefono per SMS reminder */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>📱 Promemoria SMS</Text>
-          <View style={styles.phoneCard}>
-            <Text style={styles.phoneLabel}>Il tuo numero per i promemoria appuntamento:</Text>
+          <Text style={[styles.sectionTitle, { color: c.textPrimary }]}>📱 Promemoria SMS</Text>
+          <View style={[styles.phoneCard, { backgroundColor: c.surface, borderColor: c.border }]}>
+            <Text style={[styles.phoneLabel, { color: c.textSecondary }]}>Il tuo numero per i promemoria appuntamento:</Text>
             {isEditingPhone ? (
               <View style={styles.phoneEditRow}>
                 <TextInput
-                  style={styles.phoneInput}
+                  style={[styles.phoneInput, { color: c.textPrimary, borderColor: c.border }]}
                   value={phoneInput}
                   onChangeText={setPhoneInput}
                   placeholder="+39 333 123 4567"
-                  placeholderTextColor="rgba(255,255,255,0.25)"
+                  placeholderTextColor={c.textMuted}
                   keyboardType="phone-pad"
                   autoFocus
                 />
@@ -361,21 +460,21 @@ export default function ProfileScreen({ navigation }) {
               </View>
             ) : (
               <TouchableOpacity style={styles.phoneDisplayRow} onPress={() => setIsEditing(true)}>
-                <Text style={styles.phoneValue}>
+                <Text style={[styles.phoneValue, { color: c.textPrimary }]}>
                   {phoneInput || 'Nessun numero impostato'}
                 </Text>
                 <Text style={styles.phoneEditHint}>✏️ Modifica</Text>
               </TouchableOpacity>
             )}
-            <Text style={styles.phoneNote}>Riceverai un SMS di promemoria il giorno prima dell'appuntamento.</Text>
+            <Text style={[styles.phoneNote, { color: c.textMuted }]}>Riceverai un SMS di promemoria il giorno prima dell'appuntamento.</Text>
           </View>
         </View>
 
         {/* Info App */}
-        <TouchableOpacity style={styles.infoAppBtn} onPress={() => setShowInfo(true)}>
+        <TouchableOpacity style={[styles.infoAppBtn, { backgroundColor: c.surface, borderColor: c.border }]} onPress={() => setShowInfo(true)}>
           <Text style={{ fontSize: 20 }}>ℹ️</Text>
-          <Text style={styles.infoAppText}>Informazioni App</Text>
-          <Text style={{ color: 'rgba(255,255,255,0.3)', fontSize: 20, marginLeft: 'auto' }}>›</Text>
+          <Text style={[styles.infoAppText, { color: c.textPrimary }]}>Informazioni App</Text>
+          <Text style={{ color: c.textMuted, fontSize: 20, marginLeft: 'auto' }}>›</Text>
         </TouchableOpacity>
 
         {/* Logout */}
@@ -481,6 +580,11 @@ const styles = StyleSheet.create({
   section: { paddingHorizontal: 20, marginTop: 24 },
   sectionTitle: { color: '#FFFFFF', fontSize: 16, fontWeight: '800', marginBottom: 14 },
 
+  bookingTabs: { flexDirection: 'row', borderWidth: 1, borderRadius: 12, padding: 4, marginBottom: 14, gap: 4 },
+  bookingTab: { flex: 1, paddingVertical: 9, borderRadius: 9, alignItems: 'center' },
+  bookingTabOn: {},
+  bookingTabText: { fontSize: 13, fontWeight: '800' },
+
   emptyState: { alignItems: 'center', paddingVertical: 30 },
   emptyIcon: { fontSize: 48, marginBottom: 12 },
   emptyText: { color: 'rgba(255,255,255,0.5)', fontSize: 15 },
@@ -505,14 +609,17 @@ const styles = StyleSheet.create({
   bookingPrice: { color: '#C9A84C', fontWeight: '900', fontSize: 16 },
   statusBadge: { borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3 },
   statusConfirmed: { backgroundColor: 'rgba(46,204,113,0.15)' },
+  statusPending: { backgroundColor: 'rgba(243,156,18,0.18)' },
   statusCancelled: { backgroundColor: 'rgba(231,76,60,0.15)' },
-  statusText: { fontSize: 11, fontWeight: '700', color: 'rgba(255,255,255,0.6)' },
+  statusText: { fontSize: 11, fontWeight: '800', color: 'rgba(255,255,255,0.6)' },
+  pendingNote: { color: '#f39c12', fontSize: 11, lineHeight: 15, marginTop: 6, fontWeight: '600' },
   cancelBtn: {
     borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4,
     borderWidth: 1, borderColor: 'rgba(231,76,60,0.4)',
     backgroundColor: 'rgba(231,76,60,0.08)',
   },
   cancelBtnText: { color: '#e74c3c', fontSize: 11, fontWeight: '700' },
+  cancelLockNote: { color: 'rgba(255,255,255,0.35)', fontSize: 10, fontWeight: '600', textAlign: 'right', maxWidth: 110, marginTop: 4 },
 
   periodicCard: { borderRadius: 14, overflow: 'hidden', marginBottom: 10, borderWidth: 1, borderColor: 'rgba(201,168,76,0.25)' },
   periodicGrad: { padding: 16 },

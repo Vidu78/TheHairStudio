@@ -5,13 +5,15 @@ import {
 
 import { LinearGradient } from 'expo-linear-gradient';
 import { useApp } from '../context/AppContext';
+import { getPalette } from '../theme';
+import { IS_RECOVERY_FLOW, INITIAL_AUTH_CODE, supabase } from '../config/supabase';
 
 const APP_ICON = require('../../assets/images/icona app.png');
 
 const { width, height } = Dimensions.get('window');
 
 export default function SplashScreen({ navigation }) {
-  const { isLoggedIn, isAdmin, loading } = useApp();
+  const { isLoggedIn, loading, theme } = useApp();
   const fadeAnim  = useRef(new Animated.Value(0)).current;
   const scaleAnim = useRef(new Animated.Value(0.7)).current;
   const slideAnim = useRef(new Animated.Value(50)).current;
@@ -29,28 +31,47 @@ export default function SplashScreen({ navigation }) {
     return () => clearTimeout(timer);
   }, []);
 
+  // Se rilevato recovery flow, prova subito lo scambio del code PKCE
+  useEffect(() => {
+    if (!IS_RECOVERY_FLOW) return;
+    (async () => {
+      if (INITIAL_AUTH_CODE) {
+        try {
+          await supabase.auth.exchangeCodeForSession(INITIAL_AUTH_CODE);
+          console.log('[Splash] PKCE code exchange OK');
+        } catch (e) {
+          console.warn('[Splash] PKCE code exchange fallito:', e?.message);
+        }
+      }
+      // Pulisci URL per evitare ri-trigger al refresh
+      try {
+        if (typeof window !== 'undefined') {
+          window.history.replaceState(null, '', window.location.pathname);
+        }
+      } catch (_) {}
+    })();
+  }, []);
+
   // Naviga solo quando ENTRAMBI sono pronti: splash terminata + sessione verificata
   useEffect(() => {
-    // Intercetta subito il flusso di reset password prima di qualsiasi altra navigazione
-    if (Platform.OS === 'web' && typeof window !== 'undefined') {
-      const hash = window.location.hash;
-      if (hash.includes('type=recovery')) {
-        navigation.replace('ResetPassword');
-        return;
-      }
+    // Recovery flow: catturato all'avvio del modulo, sopravvive al consumo dell'hash da parte di Supabase
+    if (IS_RECOVERY_FLOW) {
+      navigation.replace('ResetPassword');
+      return;
     }
     if (!splashReady || loading) return;
-    navigation.replace(
-      isLoggedIn ? (isAdmin ? 'AdminTabs' : 'MainTabs') : 'Login'
-    );
-  }, [splashReady, loading, isLoggedIn, isAdmin]);
+    navigation.replace(isLoggedIn ? 'MainTabs' : 'Login');
+  }, [splashReady, loading, isLoggedIn]);
+
+  const c = getPalette(theme);
+  const bgColors = c.isDark ? ['#0A0A0A', '#1A1A1A', '#0D1B2A'] : ['#FCFBF8', '#F3ECDD', '#EFEAF2'];
 
   return (
     <LinearGradient
-      colors={['#0A0A0A', '#1A1A1A', '#0D1B2A']}
+      colors={bgColors}
       style={styles.container}
     >
-      <StatusBar barStyle="light-content" backgroundColor="#0A0A0A" />
+      <StatusBar barStyle={c.isDark ? 'light-content' : 'dark-content'} backgroundColor={bgColors[0]} />
 
       {/* Sfondo artistico Noci - pattern decorativo */}
       <View style={styles.bgPattern}>
@@ -89,7 +110,7 @@ export default function SplashScreen({ navigation }) {
         <View style={styles.iconRing}>
           <Image source={APP_ICON} style={styles.logoImage} resizeMode="cover" />
         </View>
-        <Text style={styles.salonTitle}>THE HAIR STUDIO</Text>
+        <Text style={[styles.salonTitle, { color: c.textPrimary }]}>THE HAIR STUDIO</Text>
         <Text style={styles.salonSub}>Noci • Puglia</Text>
       </Animated.View>
 

@@ -14,6 +14,27 @@ export const TIMES = [
 
 export const MORNING_END_IDX = 9;  // TIMES[0..8] = mattina, TIMES[9..20] = pomeriggio
 
+// Sabato: salone aperto in CONTINUO 08:30–20:30 (nessuna pausa pranzo) → 25 slot
+export const SATURDAY_TIMES = [
+  '08:30', '09:00', '09:30', '10:00', '10:30', '11:00', '11:30', '12:00', '12:30',
+  '13:00', '13:30', '14:00', '14:30',
+  '15:00', '15:30', '16:00', '16:30', '17:00', '17:30', '18:00', '18:30', '19:00', '19:30', '20:00', '20:30',
+];
+
+export function isSaturday(date) {
+  return !!date && new Date(date).getDay() === 6;
+}
+export function isSaturdayStr(dateStr) {
+  return !!dateStr && new Date(dateStr + 'T12:00:00').getDay() === 6;
+}
+// Array orari corretto per il giorno: sabato continuo, altri giorni con pausa
+export function getTimesForDate(date) {
+  return isSaturday(date) ? SATURDAY_TIMES : TIMES;
+}
+export function getTimesForDateStr(dateStr) {
+  return isSaturdayStr(dateStr) ? SATURDAY_TIMES : TIMES;
+}
+
 export const DAYS_IT   = ['Dom', 'Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab'];
 export const MONTHS_IT = ['Gen', 'Feb', 'Mar', 'Apr', 'Mag', 'Giu', 'Lug', 'Ago', 'Set', 'Ott', 'Nov', 'Dic'];
 
@@ -30,6 +51,21 @@ export const TOTAL_GRID_HEIGHT =
   LUNCH_GAP +
   (TIMES.length - MORNING_END_IDX) * ROW_HEIGHT;
 // = 540 + 36 + 720 = 1296 px
+
+// ─── Geometria "day-aware" (sabato continuo, niente pausa) ────────────────────
+export function timeToYForDate(slotIndex, date) {
+  if (isSaturday(date)) return slotIndex * ROW_HEIGHT;
+  return timeToY(slotIndex);
+}
+export function totalGridHeightForDate(date) {
+  return isSaturday(date) ? SATURDAY_TIMES.length * ROW_HEIGHT : TOTAL_GRID_HEIGHT;
+}
+export function timeToYPreciseForDate(timeStr, date) {
+  if (!isSaturday(date)) return timeToYPrecise(timeStr);
+  const [h, m] = (timeStr || '').split(':').map(Number);
+  if (isNaN(h) || isNaN(m)) return 0;
+  return (((h * 60 + m) - 510) / 30) * ROW_HEIGHT;
+}
 
 export function timeToSlotIndex(timeStr) {
   return TIMES.indexOf(timeStr);
@@ -75,15 +111,18 @@ export function getBookingsForBarberDay(bookings, barberName, dateStr) {
 
 // Controlla se un barbiere ha il timeslot libero per slotsNeeded slot consecutivi
 export function isSlotAvailable(bookings, barberName, dateStr, timeStr, slotsNeeded, excludeId = null) {
-  const targetIdx = TIMES.indexOf(timeStr);
+  const T = getTimesForDateStr(dateStr); // sabato continuo, altri giorni con pausa
+  const sat = T === SATURDAY_TIMES;
+  const targetIdx = T.indexOf(timeStr);
   if (targetIdx < 0) return false;
 
-  // Regola business: servizi da 2 slot non possono partire alle 12:30
-  if (slotsNeeded > 1 && timeStr === '12:30') return false;
+  // Regola pausa pranzo: un servizio da 2 slot non può partire alle 12:30 (sforerebbe
+  // la pausa) — NON vale il sabato, che è continuo.
+  if (slotsNeeded > 1 && timeStr === '12:30' && !sat) return false;
 
-  // Verifica che i slot necessari esistano nell'array
+  // Verifica che gli slot necessari esistano nell'array del giorno
   for (let i = 0; i < slotsNeeded; i++) {
-    if (!TIMES[targetIdx + i]) return false;
+    if (!T[targetIdx + i]) return false;
   }
 
   // Conflitti con prenotazioni esistenti per questo barbiere+giorno
@@ -95,7 +134,7 @@ export function isSlotAvailable(bookings, barberName, dateStr, timeStr, slotsNee
   );
 
   for (const b of existing) {
-    const bIdx   = TIMES.indexOf(b.time);
+    const bIdx   = T.indexOf(b.time);
     const bSlots = b.slots || 1;
     if (bIdx < 0) continue;
     for (let i = 0; i < slotsNeeded; i++) {
@@ -105,6 +144,52 @@ export function isSlotAvailable(bookings, barberName, dateStr, timeStr, slotsNee
     }
   }
   return true;
+}
+
+// ─── Slot residui da 15 min (es. dopo Taglio+Barba 45 min su 2 slot) ─────────
+
+// Calcola le "code" da 15 min lasciate libere dai servizi multi-slot con durata < slots*30 (es. Taglio+Barba 45min).
+// Ritorna un Set di stringhe orario, es: "09:45", "16:15".
+export function getResidualTimes(bookings, barberName, dateStr) {
+  const residuals = new Set();
+  bookings.forEach(b => {
+    if (b.barber !== barberName || b.date !== dateStr) return;
+    if (b.status === 'cancelled') return;
+    const slots = b.slots || 0;
+    if (slots < 2) return;
+    // Solo i servizi multi-slot con durata 45 min generano residuo da 15 min
+    const isFortyFive = /taglio\s*\+\s*barba\b/i.test(b.service || '') && !/shampoo/i.test(b.service || '');
+    if (!isFortyFive) return;
+    const [h, m] = (b.time || '').split(':').map(Number);
+    if (isNaN(h) || isNaN(m)) return;
+    const startMin = h * 60 + m;
+    const residualMin = startMin + 45;
+    const hh = String(Math.floor(residualMin / 60)).padStart(2, '0');
+    const mm = String(residualMin % 60).padStart(2, '0');
+    residuals.add(`${hh}:${mm}`);
+  });
+  // Rimuove i residui già occupati da una prenotazione micro
+  bookings.forEach(b => {
+    if (b.barber !== barberName || b.date !== dateStr) return;
+    if (b.status === 'cancelled') return;
+    if ((b.slots ?? 1) === 0) residuals.delete(b.time);
+  });
+  return residuals;
+}
+
+// Y precisa per qualunque orario (anche '09:45') usando granularità 15 min.
+export function timeToYPrecise(timeStr) {
+  const [h, m] = (timeStr || '').split(':').map(Number);
+  if (isNaN(h) || isNaN(m)) return 0;
+  const totalMin = h * 60 + m;
+  for (let i = TIMES.length - 1; i >= 0; i--) {
+    const [th, tm] = TIMES[i].split(':').map(Number);
+    if (th * 60 + tm <= totalMin) {
+      const offsetMin = totalMin - (th * 60 + tm);
+      return timeToY(i) + (offsetMin / 30) * ROW_HEIGHT;
+    }
+  }
+  return 0;
 }
 
 // ─── Matematica coordinate per il drag (Fase 2) ──────────────────────────────

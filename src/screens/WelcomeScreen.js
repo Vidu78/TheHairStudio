@@ -5,6 +5,8 @@ import {
 } from 'react-native';
 
 import { LinearGradient } from 'expo-linear-gradient';
+import { useApp } from '../context/AppContext';
+import { getPalette } from '../theme';
 
 const LOGO = require('../../assets/images/logo The Hair Studio.jpg');
 
@@ -39,10 +41,13 @@ const GUIDE_STEPS = [
 
 export default function WelcomeScreen({ navigation, route }) {
   const userName = route?.params?.userName || 'Cliente';
+  const { theme } = useApp();
+  const c = getPalette(theme);
+  const bgColors = c.isDark ? ['#0A0A0A', '#1A1209', '#0A0A0A'] : ['#FCFBF8', '#F3ECDD', '#FCFBF8'];
 
   return (
-    <LinearGradient colors={['#0A0A0A', '#1A1209', '#0A0A0A']} style={styles.container}>
-      <StatusBar barStyle="light-content" />
+    <LinearGradient colors={bgColors} style={styles.container}>
+      <StatusBar barStyle={c.isDark ? 'light-content' : 'dark-content'} />
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
 
         {/* Header */}
@@ -57,9 +62,9 @@ export default function WelcomeScreen({ navigation, route }) {
             style={styles.welcomeGrad}
           >
             <Text style={styles.welcomeEmoji}>🎉</Text>
-            <Text style={styles.welcomeTitle}>Benvenuto in{'\n'}The Hair Studio!</Text>
+            <Text style={[styles.welcomeTitle, { color: c.textPrimary }]}>Benvenuto in{'\n'}The Hair Studio!</Text>
             <Text style={styles.welcomeName}>Ciao, {userName}!</Text>
-            <Text style={styles.welcomeDesc}>
+            <Text style={[styles.welcomeDesc, { color: c.textSecondary }]}>
               Il tuo account e' stato creato con successo.{'\n'}
               Ecco come funziona la nostra app.
             </Text>
@@ -67,10 +72,10 @@ export default function WelcomeScreen({ navigation, route }) {
         </View>
 
         {/* Guide steps */}
-        <Text style={styles.guideTitle}>Come funziona</Text>
+        <Text style={[styles.guideTitle, { color: c.textPrimary }]}>Come funziona</Text>
 
         {GUIDE_STEPS.map((step, i) => (
-          <View key={i} style={styles.stepCard}>
+          <View key={i} style={[styles.stepCard, { backgroundColor: c.surface, borderColor: c.goldBorder }]}>
             <View style={[styles.stepNumCircle, { backgroundColor: `${step.color}20`, borderColor: `${step.color}50` }]}>
               <Text style={[styles.stepNumText, { color: step.color }]}>{i + 1}</Text>
             </View>
@@ -78,8 +83,8 @@ export default function WelcomeScreen({ navigation, route }) {
               <Text style={styles.stepIcon}>{step.icon}</Text>
             </View>
             <View style={styles.stepInfo}>
-              <Text style={styles.stepTitle}>{step.title}</Text>
-              <Text style={styles.stepDesc}>{step.desc}</Text>
+              <Text style={[styles.stepTitle, { color: c.textPrimary }]}>{step.title}</Text>
+              <Text style={[styles.stepDesc, { color: c.textMuted }]}>{step.desc}</Text>
             </View>
           </View>
         ))}
@@ -90,7 +95,7 @@ export default function WelcomeScreen({ navigation, route }) {
         {/* Tips */}
         <View style={styles.tipsBox}>
           <Text style={styles.tipsTitle}>💡 Lo sapevi?</Text>
-          <Text style={styles.tipsText}>
+          <Text style={[styles.tipsText, { color: c.textSecondary }]}>
             Con la prenotazione periodica puoi risparmiare fino al 10% sul prezzo del servizio
             e non dimenticare mai il tuo appuntamento!
           </Text>

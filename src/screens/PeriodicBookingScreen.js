@@ -5,43 +5,51 @@ import {
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useApp } from '../context/AppContext';
+import { getPalette } from '../theme';
 import { SERVICES, BARBERS, BARBER_PHOTOS, PERIODIC_OPTIONS } from '../data/appData';
 
 const { width } = Dimensions.get('window');
 const DAYS_IT = ['Dom', 'Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab'];
+const FULL_WEEKDAYS = ['Domenica', 'Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato'];
+// Giorni selezionabili: dal martedì al sabato (lun/dom chiuso)
+const WEEKDAYS = [
+  { dow: 2, label: 'Martedì' }, { dow: 3, label: 'Mercoledì' },
+  { dow: 4, label: 'Giovedì' }, { dow: 5, label: 'Venerdì' }, { dow: 6, label: 'Sabato' },
+];
 
-function generateNextDates(intervalDays, count = 6) {
+function generateNextDates(intervalDays, count = 6, weekday = null) {
   const dates = [];
   const now = new Date();
   let current = new Date(now);
   current.setDate(now.getDate() + 3);
-  // Find the first valid day (not Mon=1, not Sun=0)
-  let safetyCounter = 0;
-  while (current.getDay() === 0 || current.getDay() === 1) {
-    current.setDate(current.getDate() + 1);
-    if (++safetyCounter > 7) break;
-  }
+  // Allinea al giorno scelto (Mar-Sab) o al primo giorno aperto (no lun/dom)
+  const snap = (d) => {
+    let s = 0;
+    if (weekday != null) { while (d.getDay() !== weekday && s < 14) { d.setDate(d.getDate() + 1); s++; } }
+    else { while (d.getDay() === 0 || d.getDay() === 1) { d.setDate(d.getDate() + 1); if (++s > 7) break; } }
+    return d;
+  };
+  current = snap(current);
   while (dates.length < count) {
     dates.push(new Date(current));
     let next = new Date(current);
     next.setDate(next.getDate() + intervalDays);
-    safetyCounter = 0;
-    while (next.getDay() === 0 || next.getDay() === 1) {
-      next.setDate(next.getDate() + 1);
-      if (++safetyCounter > 7) break;
-    }
-    current = next;
+    current = snap(next);
   }
   return dates;
 }
 
 export default function PeriodicBookingScreen({ navigation }) {
-  const { addPeriodicBooking, periodicBookings, currentUser, barbers, hasActivePeriodic } = useApp();
+  const { addPeriodicBooking, periodicBookings, currentUser, barbers, hasActivePeriodic, theme } = useApp();
+  const c = getPalette(theme);
+  const styles = makeStyles(c);
+  const bgColors = c.isDark ? ['#0A0A0A', '#141414'] : ['#FBFAF7', '#F1E9D8'];
   const availableBarbers = barbers.length > 0 ? barbers : BARBERS;
   const [selectedPeriod, setSelectedPeriod] = useState(null);
   const [selectedService, setSelectedService] = useState(null);
   const [selectedBarber, setSelectedBarber] = useState(null);
   const [selectedTime, setSelectedTime] = useState('09:00');
+  const [selectedWeekday, setSelectedWeekday] = useState(null); // 2=Mar … 6=Sab
   const [step, setStep] = useState(0);
   const [submitting, setSubmitting] = useState(false);
 
@@ -54,12 +62,12 @@ export default function PeriodicBookingScreen({ navigation }) {
   ];
 
   const previewDates = selectedPeriod
-    ? generateNextDates(selectedPeriod.intervalDays)
+    ? generateNextDates(selectedPeriod.intervalDays, 6, selectedWeekday)
     : [];
 
   const handleConfirm = async () => {
     if (submitting) return;
-    if (!selectedPeriod || !selectedService || !selectedBarber) return;
+    if (!selectedPeriod || !selectedService || !selectedBarber || selectedWeekday == null) return;
     setSubmitting(true);
     const periodic = {
       clientName: currentUser?.name || 'Ospite',
@@ -70,6 +78,7 @@ export default function PeriodicBookingScreen({ navigation }) {
       service: selectedService.name,
       barber: selectedBarber.name,
       time: selectedTime,
+      weekday: selectedWeekday,
       price: selectedService.price,
       slots: selectedService.slots ?? 1,
     };
@@ -103,7 +112,7 @@ export default function PeriodicBookingScreen({ navigation }) {
   if (activePeriodic) {
     return (
       <View style={styles.container}>
-        <LinearGradient colors={['#0A0A0A', '#141414']} style={styles.header}>
+        <LinearGradient colors={bgColors} style={styles.header}>
           <TouchableOpacity onPress={() => navigation.navigate('Home')} style={styles.backBtn}>
             <Text style={styles.backIcon}>‹</Text>
           </TouchableOpacity>
@@ -116,7 +125,7 @@ export default function PeriodicBookingScreen({ navigation }) {
               <View style={stylesBlock.iconCircle}>
                 <Text style={stylesBlock.icon}>✅</Text>
               </View>
-              <Text style={stylesBlock.title}>Abbonamento già Attivo</Text>
+              <Text style={[stylesBlock.title, { color: c.textPrimary }]}>Abbonamento già Attivo</Text>
               <Text style={stylesBlock.subtitle}>Hai una prenotazione periodica in corso</Text>
 
               <View style={stylesBlock.box}>
@@ -131,6 +140,12 @@ export default function PeriodicBookingScreen({ navigation }) {
                 <Text style={stylesBlock.boxLabel}>Barbiere</Text>
                 <Text style={stylesBlock.boxValue}>{activePeriodic.barber}</Text>
               </View>
+              {activePeriodic.weekday != null && (
+                <View style={stylesBlock.box}>
+                  <Text style={stylesBlock.boxLabel}>Giorno</Text>
+                  <Text style={stylesBlock.boxValue}>📅 {FULL_WEEKDAYS[activePeriodic.weekday] || '—'}</Text>
+                </View>
+              )}
               <View style={stylesBlock.box}>
                 <Text style={stylesBlock.boxLabel}>Orario fisso</Text>
                 <Text style={stylesBlock.boxValue}>🕐 {activePeriodic.time}</Text>
@@ -168,7 +183,7 @@ export default function PeriodicBookingScreen({ navigation }) {
   return (
     <View style={styles.container}>
       {/* Header */}
-      <LinearGradient colors={['#0A0A0A', '#141414']} style={styles.header}>
+      <LinearGradient colors={bgColors} style={styles.header}>
         <TouchableOpacity onPress={() => navigation.navigate('Home')} style={styles.backBtn}>
           <Text style={styles.backIcon}>‹</Text>
         </TouchableOpacity>
@@ -292,9 +307,25 @@ export default function PeriodicBookingScreen({ navigation }) {
           </View>
         </View>
 
-        {/* Step 3: Orario */}
+        {/* Step 3: Giorno della settimana (Mar–Sab) */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>4. Orario Preferito</Text>
+          <Text style={styles.sectionTitle}>4. Giorno della Settimana</Text>
+          <View style={styles.timesGrid}>
+            {WEEKDAYS.map(w => (
+              <TouchableOpacity
+                key={w.dow}
+                style={[styles.timeChip, selectedWeekday === w.dow && styles.timeChipActive]}
+                onPress={() => setSelectedWeekday(w.dow)}
+              >
+                <Text style={[styles.timeText, selectedWeekday === w.dow && styles.timeTextActive]}>{w.label}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        </View>
+
+        {/* Step 4: Orario */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>5. Orario Preferito</Text>
           <View style={styles.timesGrid}>
             {TIMES.map((time, i) => (
               <TouchableOpacity
@@ -355,18 +386,18 @@ export default function PeriodicBookingScreen({ navigation }) {
       <View style={styles.footer}>
         <TouchableOpacity
           style={[styles.confirmBtn,
-          (!(selectedPeriod && selectedService && selectedBarber) || submitting) && styles.confirmBtnDisabled]}
+          (!(selectedPeriod && selectedService && selectedBarber && selectedWeekday != null) || submitting) && styles.confirmBtnDisabled]}
           onPress={handleConfirm}
-          disabled={!(selectedPeriod && selectedService && selectedBarber) || submitting}
+          disabled={!(selectedPeriod && selectedService && selectedBarber && selectedWeekday != null) || submitting}
         >
           <LinearGradient
-            colors={(selectedPeriod && selectedService && selectedBarber && !submitting)
+            colors={(selectedPeriod && selectedService && selectedBarber && selectedWeekday != null && !submitting)
               ? ['#C9A84C', '#A87C30'] : ['#333', '#333']}
             style={styles.confirmGrad}
             start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
           >
             <Text style={[styles.confirmText,
-            (!(selectedPeriod && selectedService && selectedBarber) || submitting) && { color: '#666' }]}>
+            (!(selectedPeriod && selectedService && selectedBarber && selectedWeekday != null) || submitting) && { color: '#666' }]}>
               {submitting ? '⏳ Generazione 1 anno...' : '🔄 Attiva Prenotazione Periodica'}
             </Text>
           </LinearGradient>
@@ -376,15 +407,15 @@ export default function PeriodicBookingScreen({ navigation }) {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0F0F0F' },
+const makeStyles = (c) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: c.bg1 },
   header: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingTop: 50, paddingBottom: 16, paddingHorizontal: 20,
   },
   backBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   backIcon: { color: '#C9A84C', fontSize: 32 },
-  headerTitle: { color: '#FFFFFF', fontSize: 16, fontWeight: '800' },
+  headerTitle: { color: c.textPrimary, fontSize: 16, fontWeight: '800' },
   content: { flex: 1 },
 
   infoBanner: {
@@ -394,19 +425,19 @@ const styles = StyleSheet.create({
   },
   bannerIcon: { fontSize: 36 },
   bannerText: { flex: 1 },
-  bannerTitle: { color: '#FFFFFF', fontWeight: '800', fontSize: 15 },
-  bannerSub: { color: 'rgba(255,255,255,0.5)', fontSize: 12, marginTop: 2 },
+  bannerTitle: { color: c.textPrimary, fontWeight: '800', fontSize: 15 },
+  bannerSub: { color: c.textSecondary, fontSize: 12, marginTop: 2 },
 
   section: { paddingHorizontal: 20, marginBottom: 24 },
-  sectionTitle: { color: '#FFFFFF', fontSize: 16, fontWeight: '800', marginBottom: 14 },
+  sectionTitle: { color: c.textPrimary, fontSize: 16, fontWeight: '800', marginBottom: 14 },
 
-  periodCard: { borderRadius: 14, overflow: 'hidden', marginBottom: 10, borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
+  periodCard: { borderRadius: 14, overflow: 'hidden', marginBottom: 10, borderWidth: 1, borderColor: c.border },
   periodCardActive: { borderColor: '#C9A84C' },
   periodGrad: { flexDirection: 'row', alignItems: 'center', padding: 16, justifyContent: 'space-between' },
   periodLeft: { flexDirection: 'row', alignItems: 'center', gap: 14, flex: 1 },
   periodIconWrap: { width: 40, height: 40, borderRadius: 10, backgroundColor: 'rgba(201,168,76,0.1)', alignItems: 'center', justifyContent: 'center' },
-  periodLabel: { color: '#FFFFFF', fontWeight: '800', fontSize: 16 },
-  periodDesc: { color: 'rgba(255,255,255,0.5)', fontSize: 12 },
+  periodLabel: { color: c.textPrimary, fontWeight: '800', fontSize: 16 },
+  periodDesc: { color: c.textSecondary, fontSize: 12 },
   discountBadge: {
     backgroundColor: '#C9A84C', borderRadius: 8,
     paddingHorizontal: 10, paddingVertical: 4, marginRight: 8,
@@ -419,12 +450,12 @@ const styles = StyleSheet.create({
   checkText: { color: '#000', fontWeight: '900', fontSize: 13 },
 
   serviceChip: {
-    backgroundColor: 'rgba(255,255,255,0.05)', borderRadius: 12,
+    backgroundColor: c.surface, borderRadius: 12,
     padding: 14, marginRight: 10, alignItems: 'center', minWidth: 110,
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
+    borderWidth: 1, borderColor: c.border,
   },
   serviceChipActive: { backgroundColor: '#C9A84C', borderColor: '#C9A84C' },
-  serviceChipText: { color: 'rgba(255,255,255,0.7)', fontSize: 12, fontWeight: '600', textAlign: 'center' },
+  serviceChipText: { color: c.textSecondary, fontSize: 12, fontWeight: '600', textAlign: 'center' },
   serviceChipTextActive: { color: '#000000' },
   serviceChipPrice: { color: '#C9A84C', fontWeight: '800', fontSize: 14, marginTop: 4 },
 
@@ -432,26 +463,26 @@ const styles = StyleSheet.create({
   barberBtn: {
     flex: 1, backgroundColor: 'rgba(255,255,255,0.05)', borderRadius: 14,
     padding: 16, alignItems: 'center',
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
+    borderWidth: 1, borderColor: c.border,
   },
   barberBtnActive: { borderColor: '#C9A84C', backgroundColor: 'rgba(201,168,76,0.1)' },
   barberBtnPhoto: { width: 64, height: 64, borderRadius: 32, marginBottom: 8, borderWidth: 2, borderColor: 'rgba(201,168,76,0.3)' },
-  barberBtnName: { color: 'rgba(255,255,255,0.7)', fontWeight: '700', fontSize: 15 },
+  barberBtnName: { color: c.textSecondary, fontWeight: '700', fontSize: 15 },
   barberBtnNameActive: { color: '#C9A84C' },
-  barberBtnRole: { color: 'rgba(255,255,255,0.4)', fontSize: 11, marginTop: 2 },
+  barberBtnRole: { color: c.textMuted, fontSize: 11, marginTop: 2 },
 
   timesGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   timeChip: {
     paddingVertical: 10, paddingHorizontal: 14,
-    backgroundColor: 'rgba(255,255,255,0.05)', borderRadius: 10,
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: c.surface, borderRadius: 10,
+    borderWidth: 1, borderColor: c.border,
   },
   timeChipActive: { backgroundColor: 'rgba(201,168,76,0.15)', borderColor: '#C9A84C' },
-  timeText: { color: 'rgba(255,255,255,0.7)', fontWeight: '600' },
+  timeText: { color: c.textSecondary, fontWeight: '600' },
   timeTextActive: { color: '#C9A84C' },
 
   previewCard: {
-    backgroundColor: 'rgba(255,255,255,0.04)', borderRadius: 14,
+    backgroundColor: c.surface, borderRadius: 14,
     borderWidth: 1, borderColor: 'rgba(201,168,76,0.2)',
     overflow: 'hidden',
   },
@@ -459,26 +490,26 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', padding: 14,
     gap: 14,
   },
-  previewRowBorder: { borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.06)' },
+  previewRowBorder: { borderTopWidth: 1, borderTopColor: c.border },
   previewDateBadge: {
     backgroundColor: 'rgba(201,168,76,0.15)', borderRadius: 8,
     paddingHorizontal: 10, paddingVertical: 6, alignItems: 'center',
   },
   previewDay: { color: '#C9A84C', fontSize: 10, fontWeight: '600' },
-  previewDate: { color: '#FFFFFF', fontWeight: '800', fontSize: 14 },
-  previewTime: { color: 'rgba(255,255,255,0.6)', fontSize: 13 },
-  previewService: { color: 'rgba(255,255,255,0.5)', fontSize: 12, flex: 1, textAlign: 'right' },
+  previewDate: { color: c.textPrimary, fontWeight: '800', fontSize: 14 },
+  previewTime: { color: c.textSecondary, fontSize: 13 },
+  previewService: { color: c.textMuted, fontSize: 12, flex: 1, textAlign: 'right' },
 
   activeBookingCard: {
     flexDirection: 'row', alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.04)', borderRadius: 12,
+    backgroundColor: c.surface, borderRadius: 12,
     padding: 14, marginBottom: 8,
     borderWidth: 1, borderColor: 'rgba(201,168,76,0.2)',
   },
   activeBookingLeft: { flex: 1 },
   activePeriodLabel: { color: '#C9A84C', fontWeight: '800', fontSize: 14 },
-  activeService: { color: 'rgba(255,255,255,0.7)', fontSize: 13, marginTop: 4 },
-  activeTime: { color: 'rgba(255,255,255,0.4)', fontSize: 12, marginTop: 2 },
+  activeService: { color: c.textSecondary, fontSize: 13, marginTop: 4 },
+  activeTime: { color: c.textMuted, fontSize: 12, marginTop: 2 },
   activeBadge: {
     backgroundColor: 'rgba(46,204,113,0.2)', borderRadius: 8,
     paddingHorizontal: 10, paddingVertical: 4,
@@ -487,8 +518,8 @@ const styles = StyleSheet.create({
   activeBadgeText: { color: '#2ecc71', fontWeight: '800', fontSize: 11 },
 
   footer: {
-    padding: 20, backgroundColor: '#0A0A0A',
-    borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.06)',
+    padding: 20, backgroundColor: c.bg0,
+    borderTopWidth: 1, borderTopColor: c.border,
   },
   confirmBtn: { borderRadius: 14, overflow: 'hidden' },
   confirmBtnDisabled: { opacity: 0.5 },

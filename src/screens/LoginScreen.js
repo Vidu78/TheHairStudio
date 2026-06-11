@@ -9,13 +9,16 @@ import { LinearGradient } from 'expo-linear-gradient';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { useApp } from '../context/AppContext';
 import { supabase, IS_RECOVERY_FLOW, INITIAL_URL, INITIAL_AUTH_CODE } from '../config/supabase';
-import { ADMIN_CREDENTIALS } from '../data/appData';
+import InstallAppButton from '../components/InstallAppButton';
+import { getPalette } from '../theme';
 
 const { width, height } = Dimensions.get('window');
 
 export default function LoginScreen({ navigation }) {
-  const { loginAdmin, loginUser, incrementPageViews } = useApp();
-  const [mode, setMode] = useState('user');
+  const { loginUser, incrementPageViews, theme } = useApp();
+  const c = getPalette(theme);
+  const bgColors = c.isDark ? ['#0A0A0A', '#141414', '#0D1B2A'] : ['#FCFBF8', '#F3ECDD', '#EFEAF2'];
+  const mode = 'user';
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
@@ -28,8 +31,6 @@ export default function LoginScreen({ navigation }) {
 
   const { height: screenHeight } = useWindowDimensions();
   const isCompact = screenHeight < 720; // schermi piccoli (iPhone SE, alcuni Android) — compatta tutto
-
-  const tabAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     try { incrementPageViews(); } catch (_) {}
@@ -80,16 +81,6 @@ export default function LoginScreen({ navigation }) {
     return () => { cancelled = true; };
   }, [recoveryDetected]);
 
-  const switchMode = (newMode) => {
-    setMode(newMode);
-    setEmail('');
-    setPassword('');
-    Animated.spring(tabAnim, {
-      toValue: newMode === 'user' ? 0 : 1,
-      useNativeDriver: false,
-    }).start();
-  };
-
   const withTimeout = (promise, ms = 12000) =>
     Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), ms))]);
 
@@ -100,50 +91,38 @@ export default function LoginScreen({ navigation }) {
     }
     setLoading(true);
     try {
-      const emailLow = email.trim().toLowerCase();
-      const isAdminEmail = emailLow === ADMIN_CREDENTIALS.email.toLowerCase();
-
-      if (mode === 'admin' || isAdminEmail) {
-        const ok = await withTimeout(loginAdmin(email, password));
-        if (ok) {
-          navigation.replace('AdminTabs');
-        } else {
-          showAlert('Errore', 'Credenziali amministratore non corrette');
+      const ok = await withTimeout(loginUser(email, password));
+      if (ok === true) {
+        if (Platform.OS === 'web') {
+          rememberMe
+            ? localStorage.setItem('ths_remembered_email', email.trim())
+            : localStorage.removeItem('ths_remembered_email');
         }
+        if (biometricAvailable && Platform.OS !== 'web') {
+          const alreadyEnabled = global.__biometricEnabled;
+          if (!alreadyEnabled) {
+            Alert.alert(
+              'Accesso biometrico',
+              "Vuoi attivare l'accesso con impronta digitale per i prossimi accessi?",
+              [
+                { text: 'Non ora', style: 'cancel', onPress: () => navigation.replace('MainTabs') },
+                {
+                  text: 'Attiva', onPress: () => {
+                    global.__biometricEnabled = true;
+                    global.__biometricEmail = email.trim();
+                    navigation.replace('MainTabs');
+                  }
+                },
+              ]
+            );
+            return;
+          }
+        }
+        navigation.replace('MainTabs');
+      } else if (ok === 'unconfirmed') {
+        showAlert('📧 Email non confermata', "Clicca il link che ti abbiamo inviato per attivare l'account, poi riprova ad accedere.");
       } else {
-        const ok = await withTimeout(loginUser(email, password));
-        if (ok === true) {
-          if (Platform.OS === 'web') {
-            rememberMe
-              ? localStorage.setItem('ths_remembered_email', email.trim())
-              : localStorage.removeItem('ths_remembered_email');
-          }
-          if (biometricAvailable && Platform.OS !== 'web') {
-            const alreadyEnabled = global.__biometricEnabled;
-            if (!alreadyEnabled) {
-              Alert.alert(
-                'Accesso biometrico',
-                "Vuoi attivare l'accesso con impronta digitale per i prossimi accessi?",
-                [
-                  { text: 'Non ora', style: 'cancel', onPress: () => navigation.replace('MainTabs') },
-                  {
-                    text: 'Attiva', onPress: () => {
-                      global.__biometricEnabled = true;
-                      global.__biometricEmail = email.trim();
-                      navigation.replace('MainTabs');
-                    }
-                  },
-                ]
-              );
-              return;
-            }
-          }
-          navigation.replace('MainTabs');
-        } else if (ok === 'unconfirmed') {
-          showAlert('📧 Email non confermata', "Clicca il link che ti abbiamo inviato per attivare l'account, poi riprova ad accedere.");
-        } else {
-          showAlert('Errore accesso', 'Email o password non corretti.\nSe non ricordi la password, usa "Recupera password".');
-        }
+        showAlert('Errore accesso', 'Email o password non corretti.\nSe non ricordi la password, usa "Recupera password".');
       }
     } catch (e) {
       if (e?.message === 'timeout') {
@@ -206,14 +185,9 @@ export default function LoginScreen({ navigation }) {
     }
   };
 
-  const tabIndicatorLeft = tabAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: ['2%', '50%'],
-  });
-
   return (
-    <LinearGradient colors={['#0A0A0A', '#141414', '#0D1B2A']} style={styles.container}>
-      <StatusBar barStyle="light-content" />
+    <LinearGradient colors={bgColors} style={styles.container}>
+      <StatusBar barStyle={c.isDark ? 'light-content' : 'dark-content'} />
       <SafeAreaView style={{ flex: 1 }} edges={['top', 'left', 'right']}>
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -230,7 +204,7 @@ export default function LoginScreen({ navigation }) {
             <View style={styles.logoMini}>
               <Text style={styles.logoIcon}>✂</Text>
             </View>
-            <Text style={styles.title}>THE HAIR STUDIO</Text>
+            <Text style={[styles.title, { color: c.textPrimary }]}>THE HAIR STUDIO</Text>
             <Text style={styles.subtitle}>Noci • Puglia</Text>
           </View>
 
@@ -250,38 +224,22 @@ export default function LoginScreen({ navigation }) {
             </View>
           )}
 
-          <View style={styles.tabContainer}>
-            <Animated.View style={[styles.tabIndicator, { left: tabIndicatorLeft }]} />
-            <TouchableOpacity style={styles.tab} onPress={() => switchMode('user')}>
-              <View style={styles.tabInner}>
-                <Text style={{ fontSize: 15, color: mode === 'user' ? '#000' : 'rgba(255,255,255,0.5)' }}>👤</Text>
-                <Text style={[styles.tabText, mode === 'user' && styles.tabTextActive]}> Cliente</Text>
-              </View>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.tab} onPress={() => switchMode('admin')}>
-              <View style={styles.tabInner}>
-                <Text style={{ fontSize: 15, color: mode === 'admin' ? '#000' : 'rgba(255,255,255,0.5)' }}>🔒</Text>
-                <Text style={[styles.tabText, mode === 'admin' && styles.tabTextActive]}> Admin</Text>
-              </View>
-            </TouchableOpacity>
-          </View>
-
-          <View style={styles.formContainer}>
-            <Text style={styles.formTitle}>
+          <View style={[styles.formContainer, { backgroundColor: c.surface, borderColor: c.goldBorder }]}>
+            <Text style={[styles.formTitle, { color: c.textPrimary }]}>
               {mode === 'admin' ? 'Area Amministratore' : 'Bentornato!'}
             </Text>
-            <Text style={styles.formSubtitle}>
+            <Text style={[styles.formSubtitle, { color: c.textSecondary }]}>
               {mode === 'admin' ? 'Accesso riservato al personale' : 'Accedi al tuo account'}
             </Text>
 
             <View style={styles.inputGroup}>
               <Text style={styles.label}>EMAIL</Text>
-              <View style={styles.inputWrapper}>
+              <View style={[styles.inputWrapper, { backgroundColor: c.surface, borderColor: c.border }]}>
                 <Text style={styles.inputIcon}>📧</Text>
                 <TextInput
-                  style={styles.input}
+                  style={[styles.input, { color: c.textPrimary }]}
                   placeholder="La tua email"
-                  placeholderTextColor="rgba(255,255,255,0.3)"
+                  placeholderTextColor={c.textMuted}
                   value={email}
                   onChangeText={setEmail}
                   keyboardType="email-address"
@@ -295,12 +253,12 @@ export default function LoginScreen({ navigation }) {
 
             <View style={styles.inputGroup}>
               <Text style={styles.label}>PASSWORD</Text>
-              <View style={styles.inputWrapper}>
+              <View style={[styles.inputWrapper, { backgroundColor: c.surface, borderColor: c.border }]}>
                 <Text style={styles.inputIcon}>🔒</Text>
                 <TextInput
-                  style={[styles.input, { flex: 1 }]}
+                  style={[styles.input, { flex: 1, color: c.textPrimary }]}
                   placeholder="••••••••"
-                  placeholderTextColor="rgba(255,255,255,0.3)"
+                  placeholderTextColor={c.textMuted}
                   value={password}
                   onChangeText={setPassword}
                   secureTextEntry={!showPass}
@@ -319,7 +277,7 @@ export default function LoginScreen({ navigation }) {
                 <View style={[styles.checkbox, rememberMe && styles.checkboxChecked]}>
                   {rememberMe && <Text style={styles.checkmark}>✓</Text>}
                 </View>
-                <Text style={styles.rememberText}>Ricorda email</Text>
+                <Text style={[styles.rememberText, { color: c.textSecondary }]}>Ricorda email</Text>
               </TouchableOpacity>
             )}
 
@@ -350,7 +308,7 @@ export default function LoginScreen({ navigation }) {
                 style={styles.registerLinkInline}
                 onPress={() => navigation.replace('Register')}
               >
-                <Text style={styles.registerLinkText}>
+                <Text style={[styles.registerLinkText, { color: c.textSecondary }]}>
                   Non hai un account?{' '}
                   <Text style={styles.registerLinkBold}>Registrati</Text>
                 </Text>
@@ -376,15 +334,17 @@ export default function LoginScreen({ navigation }) {
             )}
           </View>
 
+          <InstallAppButton />
+
           {!isCompact && (
             <View style={styles.footer}>
               <View style={styles.footerRow}>
                 <Text style={styles.footerIcon}>📍</Text>
-                <Text style={styles.footerText}> Via Alessandro Manzoni, 38 • Noci (BA)</Text>
+                <Text style={[styles.footerText, { color: c.textMuted }]}> Via Alessandro Manzoni, 38 • Noci (BA)</Text>
               </View>
               <View style={styles.footerRow}>
                 <Text style={styles.footerIcon}>📞</Text>
-                <Text style={styles.footerText}> +39 328 594 4459</Text>
+                <Text style={[styles.footerText, { color: c.textMuted }]}> +39 328 594 4459</Text>
               </View>
             </View>
           )}

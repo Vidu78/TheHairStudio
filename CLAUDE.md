@@ -11,10 +11,11 @@
 - Slot prenotazione: ogni **30 minuti**
 - Taglio: 30 min → **1 slot**
 - Taglio + Barba: 45 min → **2 slot** (blocca 12:30 se è l'ultimo slot mattutino)
-- Taglio + Shampoo: 60 min → **2 slot**
+- Taglio + Shampoo: 45 min → **2 slot**
 - Taglio + Barba + Shampoo: 60 min → **2 slot**
-- Barba Classica: 30 min → **1 slot**
+- Barba: 15 min → **1 slot**
 - Barba Modellata: 30 min → **1 slot**
+- (rimossi: Pulizia Collo, Rifinitura Basette — niente più micro-slot)
 - Orari: Mar–Ven 08:30–13:00 / 15:00–21:00 · Sabato 08:30–20:30 · Lunedì chiuso
 - Max prenotazioni parallele: 3 (Angelo, Pietro, Domenico)
 - Cancellazione gratuita entro 2h dalla prenotazione
@@ -30,7 +31,7 @@
 ## Non fare mai
 - Hardcodare IDs nel codice
 - Modificare lo schema DB senza annotare la migration
-- Chiamare `sendBookingEmail` da BookingScreen (già gestita in AppContext.addBooking)
+- Inviare email di conferma alla prenotazione del cliente: l'email parte SOLO quando il barbiere accetta dalla dashboard (`AdminDashboard.handleConfirmFull` → `sendConfirmationEmail`). `addBooking` (cliente, stato pending) NON invia email. Walk-in admin (`addBookingAdmin`, già confermato) invia una sola email.
 - Usare `if (!fontsLoaded) return null` — causa schermata bianca permanente
 - Refactor massivi: procedi in micro-task incrementali
 
@@ -75,13 +76,12 @@ src/
 Supabase URL:       https://yxlvgeatcgsodsrbakbq.supabase.co
 Supabase Anon Key:  sb_publishable_GWPjU0tqGZBB75zzjBJl6w_O_9fFu5J
 
-EmailJS Service ID:        service_rjzldse
-EmailJS Template booking:  template_giquqpi   (To Email = {{to_email}})
-EmailJS Template welcome:  template_7f7rhrr   (To Email = {{to_email}})
+EmailJS Service ID:        service_thsnoci     (Outlook thehairstudio.noci@outlook.it)
+EmailJS Template booking:  template_zye1z7s    (Conferma — To Email = {{to_email}})
+EmailJS Template welcome:  template_giquqpi    (Benvenuto — To Email = {{to_email}})
 EmailJS Public Key:        WHveQi3w8PoTFnYkN
 
-Admin email:    admin@thehairstudio.it
-Admin password: THS2024!
+Admin email:    thehairstudio.noci@outlook.it  (utente Supabase Auth reale + mittente EmailJS)
 
 Vercel project: the-hair-studio
 ```
@@ -122,9 +122,36 @@ Mappa emoji usata:
 ## Salone — dati reali
 ```
 The Hair Studio · Via Alessandro Manzoni, 38 · Noci (BA) 70015
-Tel: +39 328 594 4459 · thehair.studio@gmail.com · @thehairstudio_noci
-Barbieri: Angelo (Maestro) · Pietro (Barbiere) · Domenico (Barbiere)
+Tel: +39 328 594 4459 · thehairstudio.noci@outlook.it · @thehairstudio_noci
+Barbieri (nome interno DB → nome di battesimo mostrato):
+  Angelo  → Arcangelo  (alias: Angelo, Maestro)        · Maestro
+  Pietro  → Pietro      (alias: Pietro, Pitro, Piero)   · Barbiere
+  Domenico→ Domenico    (alias: Domenico, il cacciatore)· Barbiere
 ```
+> Il nome interno nel DB resta `Angelo` (prenotazioni/calendario lo usano).
+> L'assistente AI mostra SEMPRE il nome di battesimo. Mappa in `bookingNLU.js`
+> (`BARBER_DISPLAY` / `BARBER_ALIASES` / `displayBarberName`).
+
+## Assistente AI di prenotazione (lato cliente)
+Vedi `PRODUCT_BRIEF.md`. Motore **ibrido deterministico** (nessuna API key):
+- `src/utils/bookingNLU.js`      — parser italiano (servizio, barbiere+alias, data, fascia, orario, nome, telefono, urgenza)
+- `src/utils/availability.js`    — calcolo slot + ricerca gerarchica (stesso barbiere → altro giorno → altri barbieri)
+- `src/utils/bookingAssistant.js`— state machine conversazionale
+- `src/screens/AIBookingScreen.js`— chat premium + voce (Web Speech API it-IT)
+CTA primaria Home → tab `Assistant`. La `BookingScreen` (5 step) è il fallback "manuale" nello Stack.
+
+### Persona assistente (comportamento da rispettare)
+Sei l'assistente ufficiale di The Hair Studio. Trasforma richieste naturali in
+prenotazioni rapide e precise. Capisci servizio, data, barbiere preferito e
+urgenza; cerchi la prima disponibilità utile; proponi un'alternativa se il
+barbiere richiesto non è libero; UNA sola domanda alla volta se mancano dati;
+tono elegante, rapido, rassicurante; rispondi in italiano; non mostrare processi
+interni; non offrire troppe opzioni; punta sempre alla conferma.
+
+## Admin — agenda operativa
+- Slot liberi cliccabili in `CalendarGrid` → modale `NewAppointmentModal` (telefono/walk-in)
+- `AppContext.addBookingAdmin` (client_id NULL, popola rubrica) · `addClient`
+- Rubrica = profiles (clienti-app) + tabella `clients` (walk-in), unite in `fetchClients`
 
 ## Roadmap sviluppi futuri
 1. Calendario visivo admin (vista settimana con slot colorati per barbiere)

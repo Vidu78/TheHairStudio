@@ -4,13 +4,17 @@ import {
   KeyboardAvoidingView, Platform, Alert, ScrollView,
   Dimensions, StatusBar,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useApp } from '../context/AppContext';
+import { getPalette } from '../theme';
 
 const { width } = Dimensions.get('window');
 
 export default function RegisterScreen({ navigation }) {
-  const { registerUser } = useApp();
+  const { registerUser, theme } = useApp();
+  const c = getPalette(theme);
+  const bgColors = c.isDark ? ['#0A0A0A', '#1A1209', '#0A0A0A'] : ['#FCFBF8', '#F3ECDD', '#FCFBF8'];
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -55,13 +59,19 @@ export default function RegisterScreen({ navigation }) {
   };
 
   return (
-    <LinearGradient colors={['#0A0A0A', '#1A1209', '#0A0A0A']} style={styles.container}>
-      <StatusBar barStyle="light-content" />
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={{ flex: 1 }}
-      >
-        <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+    <LinearGradient colors={bgColors} style={styles.container}>
+      <StatusBar barStyle={c.isDark ? 'light-content' : 'dark-content'} />
+      <SafeAreaView style={{ flex: 1 }} edges={['top', 'left', 'right']}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          style={{ flex: 1 }}
+        >
+          <ScrollView
+            contentContainerStyle={styles.scroll}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+            bounces={false}
+          >
 
           {/* Header */}
           <View style={styles.header}>
@@ -71,23 +81,23 @@ export default function RegisterScreen({ navigation }) {
             <View style={styles.logoMini}>
               <Text style={styles.logoIcon}>✂</Text>
             </View>
-            <Text style={styles.title}>REGISTRATI</Text>
+            <Text style={[styles.title, { color: c.textPrimary }]}>REGISTRATI</Text>
             <Text style={styles.subtitle}>Crea il tuo account</Text>
           </View>
 
           {/* Form */}
-          <View style={styles.formContainer}>
-            <Text style={styles.formTitle}>Nuovo Account</Text>
-            <Text style={styles.formSubtitle}>Inserisci i tuoi dati per iniziare</Text>
+          <View style={[styles.formContainer, { backgroundColor: c.surface, borderColor: c.goldBorder }]}>
+            <Text style={[styles.formTitle, { color: c.textPrimary }]}>Nuovo Account</Text>
+            <Text style={[styles.formSubtitle, { color: c.textSecondary }]}>Inserisci i tuoi dati per iniziare</Text>
 
             <View style={styles.inputGroup}>
               <Text style={styles.label}>NOME COMPLETO</Text>
-              <View style={styles.inputWrapper}>
+              <View style={[styles.inputWrapper, { backgroundColor: c.surface, borderColor: c.border }]}>
                 <Text style={styles.inputIcon}>👤</Text>
                 <TextInput
-                  style={styles.input}
+                  style={[styles.input, { color: c.textPrimary }]}
                   placeholder="Es. Giovanni Rossi"
-                  placeholderTextColor="rgba(255,255,255,0.3)"
+                  placeholderTextColor={c.textMuted}
                   value={name}
                   onChangeText={setName}
                   autoCapitalize="words"
@@ -97,12 +107,12 @@ export default function RegisterScreen({ navigation }) {
 
             <View style={styles.inputGroup}>
               <Text style={styles.label}>EMAIL</Text>
-              <View style={styles.inputWrapper}>
+              <View style={[styles.inputWrapper, { backgroundColor: c.surface, borderColor: c.border }]}>
                 <Text style={styles.inputIcon}>📧</Text>
                 <TextInput
-                  style={styles.input}
+                  style={[styles.input, { color: c.textPrimary }]}
                   placeholder="Es. giovanni@email.com"
-                  placeholderTextColor="rgba(255,255,255,0.3)"
+                  placeholderTextColor={c.textMuted}
                   value={email}
                   onChangeText={setEmail}
                   keyboardType="email-address"
@@ -114,12 +124,12 @@ export default function RegisterScreen({ navigation }) {
 
             <View style={styles.inputGroup}>
               <Text style={styles.label}>TELEFONO</Text>
-              <View style={styles.inputWrapper}>
+              <View style={[styles.inputWrapper, { backgroundColor: c.surface, borderColor: c.border }]}>
                 <Text style={styles.inputIcon}>📱</Text>
                 <TextInput
-                  style={styles.input}
+                  style={[styles.input, { color: c.textPrimary }]}
                   placeholder="+39 000 000 0000"
-                  placeholderTextColor="rgba(255,255,255,0.3)"
+                  placeholderTextColor={c.textMuted}
                   value={phone}
                   onChangeText={setPhone}
                   keyboardType="phone-pad"
@@ -129,12 +139,12 @@ export default function RegisterScreen({ navigation }) {
 
             <View style={styles.inputGroup}>
               <Text style={styles.label}>PASSWORD</Text>
-              <View style={styles.inputWrapper}>
+              <View style={[styles.inputWrapper, { backgroundColor: c.surface, borderColor: c.border }]}>
                 <Text style={styles.inputIcon}>🔒</Text>
                 <TextInput
-                  style={[styles.input, { flex: 1 }]}
+                  style={[styles.input, { flex: 1, color: c.textPrimary }]}
                   placeholder="Min. 6 caratteri"
-                  placeholderTextColor="rgba(255,255,255,0.3)"
+                  placeholderTextColor={c.textMuted}
                   value={password}
                   onChangeText={setPassword}
                   secureTextEntry={!showPass}
@@ -148,12 +158,12 @@ export default function RegisterScreen({ navigation }) {
 
             <View style={styles.inputGroup}>
               <Text style={styles.label}>CONFERMA PASSWORD</Text>
-              <View style={styles.inputWrapper}>
+              <View style={[styles.inputWrapper, { backgroundColor: c.surface, borderColor: c.border }]}>
                 <Text style={styles.inputIcon}>🔐</Text>
                 <TextInput
-                  style={[styles.input, { flex: 1 }]}
+                  style={[styles.input, { flex: 1, color: c.textPrimary }]}
                   placeholder="Ripeti la password"
-                  placeholderTextColor="rgba(255,255,255,0.3)"
+                  placeholderTextColor={c.textMuted}
                   value={confirmPassword}
                   onChangeText={setConfirmPassword}
                   secureTextEntry={!showConfirmPass}
@@ -186,7 +196,7 @@ export default function RegisterScreen({ navigation }) {
               style={styles.loginLink}
               onPress={() => navigation.replace('Login')}
             >
-              <Text style={styles.loginLinkText}>
+              <Text style={[styles.loginLinkText, { color: c.textSecondary }]}>
                 Hai gia' un account?{' '}
                 <Text style={styles.loginLinkBold}>Accedi</Text>
               </Text>
@@ -195,59 +205,63 @@ export default function RegisterScreen({ navigation }) {
 
           {/* Footer info */}
           <View style={styles.footer}>
-            <Text style={styles.footerText}>📍 Via Alessandro Manzoni, 38 • Noci (BA)</Text>
+            <Text style={[styles.footerText, { color: c.textMuted }]}>📍 Via Alessandro Manzoni, 38 • Noci (BA)</Text>
           </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </SafeAreaView>
     </LinearGradient>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  scroll: { flexGrow: 1, paddingHorizontal: 24, paddingTop: 50, paddingBottom: 30 },
-  header: { alignItems: 'center', marginBottom: 32, position: 'relative' },
+  scroll: {
+    flexGrow: 1,
+    paddingHorizontal: 20,
+    paddingTop: 20,
+    paddingBottom: 24,
+  },
+  header: { alignItems: 'center', marginBottom: 14, position: 'relative' },
   backBtn: {
     position: 'absolute', left: 0, top: 0,
-    width: 40, height: 40, alignItems: 'center', justifyContent: 'center',
+    width: 36, height: 36, alignItems: 'center', justifyContent: 'center',
   },
-  backIcon: { color: '#C9A84C', fontSize: 32 },
+  backIcon: { color: '#C9A84C', fontSize: 28 },
   logoMini: {
-    width: 60, height: 60, borderRadius: 30,
+    width: 48, height: 48, borderRadius: 24,
     backgroundColor: 'rgba(201,168,76,0.15)',
     borderWidth: 2, borderColor: '#C9A84C',
-    alignItems: 'center', justifyContent: 'center', marginBottom: 12,
-    shadowColor: '#C9A84C', shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.4, shadowRadius: 12, elevation: 8,
+    alignItems: 'center', justifyContent: 'center', marginBottom: 6,
   },
-  logoIcon: { fontSize: 26, color: '#C9A84C' },
-  title: { fontSize: 20, fontWeight: '900', color: '#FFFFFF', letterSpacing: 6 },
-  subtitle: { fontSize: 12, color: '#C9A84C', letterSpacing: 3, marginTop: 4 },
+  logoIcon: { fontSize: 22, color: '#C9A84C' },
+  title: { fontSize: 18, fontWeight: '900', color: '#FFFFFF', letterSpacing: 4 },
+  subtitle: { fontSize: 11, color: '#C9A84C', letterSpacing: 3, marginTop: 2 },
   formContainer: {
     backgroundColor: 'rgba(255,255,255,0.04)',
-    borderRadius: 20, padding: 24,
+    borderRadius: 14, padding: 14,
     borderWidth: 1, borderColor: 'rgba(201,168,76,0.2)',
   },
-  formTitle: { fontSize: 22, fontWeight: '800', color: '#FFFFFF', marginBottom: 4 },
-  formSubtitle: { fontSize: 13, color: 'rgba(255,255,255,0.5)', marginBottom: 24 },
-  inputGroup: { marginBottom: 16 },
-  label: { fontSize: 11, color: '#C9A84C', fontWeight: '600', marginBottom: 8, letterSpacing: 1 },
+  formTitle: { fontSize: 16, fontWeight: '800', color: '#FFFFFF', marginBottom: 2 },
+  formSubtitle: { fontSize: 11, color: 'rgba(255,255,255,0.5)', marginBottom: 12 },
+  inputGroup: { marginBottom: 8 },
+  label: { fontSize: 10, color: '#C9A84C', fontWeight: '600', marginBottom: 4, letterSpacing: 1 },
   inputWrapper: {
     flexDirection: 'row', alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: 12,
+    backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: 10,
     borderWidth: 1, borderColor: 'rgba(201,168,76,0.2)',
-    paddingHorizontal: 14, height: 52,
+    paddingHorizontal: 12, height: 44,
   },
-  inputIcon: { fontSize: 18, marginRight: 10 },
-  input: { flex: 1, color: '#FFFFFF', fontSize: 16 },
-  showPass: { fontSize: 20, paddingLeft: 8 },
-  registerButton: { marginTop: 8, borderRadius: 14, overflow: 'hidden' },
+  inputIcon: { fontSize: 16, marginRight: 8 },
+  input: { flex: 1, color: '#FFFFFF', fontSize: 15 },
+  showPass: { fontSize: 18, paddingLeft: 6 },
+  registerButton: { marginTop: 6, borderRadius: 12, overflow: 'hidden' },
   registerButtonDisabled: { opacity: 0.6 },
-  registerGradient: { paddingVertical: 16, alignItems: 'center' },
-  registerButtonText: { color: '#000000', fontSize: 16, fontWeight: '800', letterSpacing: 1 },
-  loginLink: { marginTop: 18, alignItems: 'center' },
-  loginLinkText: { color: 'rgba(255,255,255,0.5)', fontSize: 14 },
+  registerGradient: { paddingVertical: 13, alignItems: 'center' },
+  registerButtonText: { color: '#000000', fontSize: 15, fontWeight: '800', letterSpacing: 1 },
+  loginLink: { marginTop: 10, alignItems: 'center' },
+  loginLinkText: { color: 'rgba(255,255,255,0.5)', fontSize: 13 },
   loginLinkBold: { color: '#C9A84C', fontWeight: '700' },
-  footer: { alignItems: 'center', marginTop: 28 },
-  footerText: { color: 'rgba(255,255,255,0.35)', fontSize: 11 },
+  footer: { alignItems: 'center', marginTop: 14 },
+  footerText: { color: 'rgba(255,255,255,0.35)', fontSize: 10 },
 });

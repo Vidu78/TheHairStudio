@@ -7,6 +7,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useApp } from '../context/AppContext';
 import CalendarDayStrip from '../components/CalendarDayStrip';
 import CalendarGrid from '../components/CalendarGrid';
+import AdminPeriodicModal from '../components/AdminPeriodicModal';
 import { DAYS_IT, MONTHS_IT, formatDateStr } from '../utils/calendarUtils';
 import AdminDashboard from './AdminDashboard';
 
@@ -204,6 +205,7 @@ export default function AdminShell({ navigation }) {
 function AgendaPanel() {
   const { bookings, barbers, fetchBookings } = useApp();
   const [selectedDate, setSelectedDate] = useState(getInitialDate());
+  const [periodicOpen, setPeriodicOpen] = useState(false);
   const selectedDateStr = formatDateStr(selectedDate);
 
   const dayTotal = bookings.filter(b => b.date === selectedDateStr && b.status !== 'cancelled').length;
@@ -227,6 +229,13 @@ function AgendaPanel() {
               </Text>
             </View>
           )}
+          <TouchableOpacity
+            style={agendaStyles.periodicBtn}
+            onPress={() => setPeriodicOpen(true)}
+            activeOpacity={0.85}
+          >
+            <Text style={agendaStyles.periodicBtnText}>🔄 Nuova periodica</Text>
+          </TouchableOpacity>
           <TouchableOpacity
             style={agendaStyles.todayBtn}
             onPress={() => setSelectedDate(getInitialDate())}
@@ -254,6 +263,8 @@ function AgendaPanel() {
         bookings={bookings}
         barbers={barbers}
       />
+
+      <AdminPeriodicModal visible={periodicOpen} onClose={() => setPeriodicOpen(false)} />
     </View>
   );
 }
@@ -619,6 +630,13 @@ const agendaStyles = StyleSheet.create({
     borderWidth: 1, borderColor: 'rgba(201,168,76,0.28)',
   },
   statPillText: { color: '#C9A84C', fontWeight: '700', fontSize: 12 },
+  periodicBtn: {
+    backgroundColor: 'rgba(201,168,76,0.15)',
+    borderRadius: 10,
+    paddingHorizontal: 14, paddingVertical: 6,
+    borderWidth: 1, borderColor: 'rgba(201,168,76,0.45)',
+  },
+  periodicBtnText: { color: '#C9A84C', fontWeight: '800', fontSize: 12 },
   todayBtn: {
     backgroundColor: 'rgba(255,255,255,0.07)',
     borderRadius: 10,

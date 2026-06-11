@@ -1,9 +1,26 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { supabase } from '../config/supabase';
-import { ADMIN_CREDENTIALS, BARBERS } from '../data/appData';
+import { ADMIN_CREDENTIALS, BARBERS, SALON_INFO, SERVICES } from '../data/appData';
 import { sendBookingEmail, sendCancellationEmail, sendWelcomeEmail } from '../utils/emailService';
 
 const AppContext = createContext();
+
+// Insert prenotazione con fallback: se la colonna `source` non esiste ancora
+// sul DB (migrazione non eseguita), riprova senza `source` così la prenotazione
+// va comunque a buon fine. Quando la colonna viene aggiunta, il valore si salva.
+async function insertBookingWithFallback(row) {
+  const attempt = (payload) => Promise.race([
+    supabase.from('bookings').insert(payload).select().single(),
+    new Promise((_, r) => setTimeout(() => r(new Error('sb_timeout')), 8000)),
+  ]);
+  let res = await attempt(row);
+  const msg = (res?.error?.message || '').toLowerCase();
+  if (res?.error && msg.includes('source') && Object.prototype.hasOwnProperty.call(row, 'source')) {
+    const { source, ...rest } = row;
+    res = await attempt(rest);
+  }
+  return res;
+}
 
 // Pulisce eventuale cache ths_session_cache residua da versioni precedenti.
 // Ora la session è gestita ESCLUSIVAMENTE da Supabase (localStorage 'sb-*').
@@ -23,10 +40,29 @@ export const AppProvider = ({ children }) => {
   const [barbers, setBarbers]         = useState(
     BARBERS.map(b => ({ ...b, onVacation: false, photoOverride: null }))
   );
+  // Ferie barbieri lette da settings (key: barber_vacations) → { [id]: { from, to } }
+  const [barberVacations, setBarberVacations] = useState({});
   const [notifications, setNotifications] = useState([]);
+  const [announcements, setAnnouncements] = useState([]);
+  // Funzioni attivabili dal pannello barbiere (tab Impostazioni → App Cliente).
+  // Default tutte accese: se la tabella `settings` non esiste, nulla cambia.
+  const [features, setFeatures]       = useState({ ai: true, periodiche: true, coda: true, avvisi: true });
+  const [salonInfo, setSalonInfo]     = useState(SALON_INFO);
   const [loading, setLoading]         = useState(true);
   const [pageViews, setPageViews]     = useState(0);
+  const [adminTheme, setAdminTheme]   = useState(() => {
+    try { return localStorage.getItem('ths_admin_theme') === 'light' ? 'light' : 'dark'; }
+    catch (_) { return 'dark'; }
+  });
   const channelRef = useRef(null);
+
+  const toggleAdminTheme = () => {
+    setAdminTheme(prev => {
+      const next = prev === 'dark' ? 'light' : 'dark';
+      try { localStorage.setItem('ths_admin_theme', next); } catch (_) {}
+      return next;
+    });
+  };
 
   // ─── INIT: ripristina sessione + ascolta cambi auth ───────────────────────
   useEffect(() => {
@@ -61,6 +97,8 @@ export const AppProvider = ({ children }) => {
 
     fetchBarbers();
     fetchBookings();
+    fetchAnnouncements();
+    fetchAppSettings();
 
     // Realtime subscription (fallisce silenziosamente se la tabella non esiste)
     try {
@@ -125,10 +163,32 @@ export const AppProvider = ({ children }) => {
           avatar:      b.avatar     || '✂️',
           speciality:  b.speciality || '',
           onVacation:  b.on_vacation || false,
+          vacationFrom: b.vacation_from || null,
+          vacationTo:  b.vacation_to || null,
           photoOverride: b.photo_url || null,
         })));
       }
     } catch (_) {}
+  };
+
+  // Disponibilità SENZA dati personali: ritorna solo gli slot occupati di un giorno
+  // (barbiere, ora, durata) per il calcolo degli orari liberi. Usa la RPC `busy_slots`
+  // (SECURITY DEFINER, niente nome/telefono/email); se non esiste, ripiega leggendo
+  // solo le colonne non sensibili.
+  const fetchBusySlots = async (dateStr) => {
+    if (!dateStr) return [];
+    try {
+      const { data, error } = await supabase.rpc('busy_slots', { p_date: dateStr });
+      if (!error && Array.isArray(data)) {
+        return data.map(r => ({ barber: r.barber, time: r.time, durationMin: r.duration_min }));
+      }
+    } catch (_) { /* la RPC potrebbe non esistere ancora: ripiego sotto */ }
+    const { data } = await supabase
+      .from('bookings')
+      .select('barber, time, slots, duration_min, status')
+      .eq('date', dateStr)
+      .neq('status', 'cancelled');
+    return (data || []).map(r => ({ barber: r.barber, time: r.time, durationMin: r.duration_min ?? ((r.slots || 1) * 30) }));
   };
 
   const fetchBookings = async () => {
@@ -139,10 +199,36 @@ export const AppProvider = ({ children }) => {
         .order('date', { ascending: true })
         .order('time', { ascending: true });
       if (!error && data) {
-        // TUTTE le prenotazioni (incluse le occorrenze periodiche) finiscono in `bookings`
-        // così il calendario admin le mostra correttamente.
+        // `own` = le prenotazioni leggibili dal mio utente (le mie + admin tutte).
         const all = data.map(mapBooking);
-        setBookings(all);
+
+        // In più, gli slot occupati di TUTTI in forma ANONIMA (senza nome/telefono/email)
+        // via RPC `busy_slots_range`: servono al calcolo disponibilità (assistente AI,
+        // periodica…) anche quando la RLS nasconde i dati personali altrui.
+        let anon = [];
+        try {
+          const today = new Date(); today.setHours(0, 0, 0, 0);
+          const fromStr = today.toISOString().slice(0, 10);
+          const to = new Date(today); to.setDate(to.getDate() + 75);
+          const { data: busy } = await supabase.rpc('busy_slots_range', {
+            p_from: fromStr, p_to: to.toISOString().slice(0, 10),
+          });
+          if (Array.isArray(busy)) {
+            const seen = new Set(all.map(b => `${b.barber}|${b.date}|${b.time}`));
+            anon = busy
+              .filter(r => !seen.has(`${r.barber}|${r.date}|${r.time}`))
+              .map(r => ({
+                id: `busy-${r.barber}-${r.date}-${r.time}`,
+                clientId: null, clientName: null, service: '',
+                barber: r.barber, date: r.date, time: r.time,
+                slots: Math.max(1, Math.ceil((r.duration_min || 30) / 30)),
+                duration: r.duration_min ?? null,
+                status: 'confirmed', isPeriodic: false, anonymous: true,
+              }));
+          }
+        } catch (_) { /* RPC non ancora creata: resta solo `all` (come prima) */ }
+
+        setBookings([...all, ...anon]);
 
         // periodicBookings = una riga sintetica per ogni "serie" attiva
         // (raggruppata per cliente + frequenza + barbiere + servizio + orario).
@@ -171,6 +257,7 @@ export const AppProvider = ({ children }) => {
               frequency:    b.frequency,
               periodType:   b.frequency,
               periodLabel,
+              weekday:      new Date(b.date + 'T12:00:00').getDay(), // giorno fisso della serie
               isPeriodic:   true,
               active:       true,
               nextDates:    [],
@@ -186,19 +273,79 @@ export const AppProvider = ({ children }) => {
     } catch (_) {}
   };
 
+  // Annunci/avvisi pubblicati dal barbiere (Notifiche → PER TUTTI). Difensivo:
+  // se la tabella non esiste ancora, resta una lista vuota senza errori.
+  const fetchAnnouncements = async () => {
+    try {
+      const { data, error } = await Promise.race([
+        supabase.from('announcements').select('*').order('created_at', { ascending: false }).limit(20),
+        new Promise((_, r) => setTimeout(() => r(new Error('ann_timeout')), 6000)),
+      ]);
+      if (!error && Array.isArray(data)) {
+        setAnnouncements(data.map(a => ({
+          id: String(a.id), title: a.title || '', body: a.body || '', createdAt: a.created_at || null,
+        })));
+      }
+    } catch (_) {}
+  };
+
+  // Legge le feature on/off impostate dal barbiere (tabella settings). Difensivo.
+  const fetchAppSettings = async () => {
+    try {
+      const { data, error } = await Promise.race([
+        supabase.from('settings').select('key, value'),
+        new Promise((_, r) => setTimeout(() => r(new Error('settings_timeout')), 6000)),
+      ]);
+      if (!error && Array.isArray(data)) {
+        const m = {};
+        data.forEach(r => { m[r.key] = r.value; });
+        setFeatures({
+          ai:         m.feature_ai         !== false,
+          periodiche: m.feature_periodiche !== false,
+          coda:       m.feature_coda       !== false,
+          avvisi:     m.feature_avvisi     !== false,
+        });
+        if (m.salon_info && typeof m.salon_info === 'object') {
+          setSalonInfo({ ...SALON_INFO, ...m.salon_info });
+        }
+        // Prezzi listino personalizzati dal barbiere: applicati ai SERVICES condivisi
+        // (solo il prezzo; durata/slot/nome restano fissi per non toccare calendario/AI).
+        if (m.services_prices_v2 && typeof m.services_prices_v2 === 'object') {
+          SERVICES.forEach(s => { if (m.services_prices_v2[s.id] != null) s.price = m.services_prices_v2[s.id]; });
+        }
+        // Ferie barbieri: scarta quelle già terminate (rientro automatico)
+        if (m.barber_vacations && typeof m.barber_vacations === 'object') {
+          const today = new Date().toISOString().slice(0, 10);
+          const clean = {};
+          Object.keys(m.barber_vacations).forEach(k => {
+            const v = m.barber_vacations[k];
+            if (v && (!v.to || v.to >= today)) clean[k] = v;
+          });
+          setBarberVacations(clean);
+        } else {
+          setBarberVacations({});
+        }
+      }
+    } catch (_) {}
+  };
+
   const mapBooking = (b) => ({
-    id:         String(b.id),
-    clientName: b.client_name,
-    clientId:   b.client_id,
-    service:    b.service,
-    date:       b.date,
-    time:       b.time,
-    barber:     b.barber,
-    price:      b.price,
-    slots:      b.slots ?? 1,
-    status:     b.status,
-    isPeriodic: b.is_periodic,
-    frequency:  b.periodic_frequency,
+    id:          String(b.id),
+    clientName:  b.client_name,
+    clientId:    b.client_id,
+    clientRef:   b.client_ref || null,
+    clientPhone: b.client_phone || '',
+    clientEmail: b.client_email || '',
+    service:     b.service,
+    date:        b.date,
+    time:        b.time,
+    barber:      b.barber,
+    price:       b.price,
+    slots:       b.slots ?? 1,
+    status:      b.status,
+    isPeriodic:  b.is_periodic,
+    frequency:   b.periodic_frequency,
+    source:      b.source || null,
   });
 
   // ─── AUTH ─────────────────────────────────────────────────────────────────
@@ -343,14 +490,34 @@ export const AppProvider = ({ children }) => {
       throw new Error('Devi effettuare l\'accesso prima di prenotare.');
     }
 
+    // Regola ferie: nessuna prenotazione su un barbiere in ferie in quella data.
+    const _bv = barbers.find(x => x.name === booking.barber);
+    const _vac = _bv && barberVacations[String(_bv.id)];
+    if (_vac && (!_vac.from || booking.date >= _vac.from) && (!_vac.to || booking.date <= _vac.to)) {
+      throw new Error(`${booking.barber} è in ferie in questa data. Scegli un'altra data o un altro barbiere.`);
+    }
+
     // Regola business: ogni cliente puo' avere UNA SOLA prenotazione attiva per giorno.
     // L'admin (isAdmin) e' esentato per poter prenotare a nome di clienti diversi.
     if (!isAdmin) {
-      const sameDayActive = bookings.find(b =>
-        b.clientId === authUserId &&
-        b.date === booking.date &&
-        b.status !== 'cancelled'
-      );
+      // Controllo LIVE sul DB: lo stato in memoria puo' essere vecchio (piu' schede aperte,
+      // refresh mancato, sessione ripresa) e lasciava passare una seconda prenotazione.
+      let sameDayActive = null;
+      try {
+        const { data: ex } = await supabase
+          .from('bookings')
+          .select('time, service, status')
+          .eq('client_id', authUserId)
+          .eq('date', booking.date)
+          .neq('status', 'cancelled')
+          .limit(1);
+        sameDayActive = ex?.[0] || null;
+      } catch (_) {
+        // Se la query fallisce, ripieghiamo sullo stato locale
+        sameDayActive = bookings.find(b =>
+          b.clientId === authUserId && b.date === booking.date && b.status !== 'cancelled'
+        ) || null;
+      }
       if (sameDayActive) {
         throw new Error(`Hai già una prenotazione attiva per il ${booking.date} alle ${sameDayActive.time} (${sameDayActive.service}). Annullala prima di prenotarne un'altra per lo stesso giorno.`);
       }
@@ -362,31 +529,20 @@ export const AppProvider = ({ children }) => {
       }
     }
 
-    const emailParams = {
-      to_email:    sess?.session?.user?.email || currentUser?.email || booking.clientEmail || '',
+    console.log('[addBooking] INSERT start');
+    const result = await insertBookingWithFallback({
       client_name: booking.clientName,
-      barber:      booking.barber,
+      client_id:   authUserId,
       service:     booking.service,
       date:        booking.date,
       time:        booking.time,
+      barber:      booking.barber,
       price:       booking.price,
-    };
-    console.log('[addBooking] INSERT start');
-    const result = await Promise.race([
-      supabase.from('bookings').insert({
-        client_name: booking.clientName,
-        client_id:   authUserId,
-        service:     booking.service,
-        date:        booking.date,
-        time:        booking.time,
-        barber:      booking.barber,
-        price:       booking.price,
-        slots:       booking.slots ?? 1,
-        status:      'pending',
-        is_periodic: false,
-      }).select().single(),
-      new Promise((_, r) => setTimeout(() => r(new Error('sb_timeout')), 8000)),
-    ]);
+      slots:       booking.slots ?? 1,
+      status:      'confirmed', // niente conferma del barbiere: confermata subito
+      is_periodic: false,
+      source:      booking.source || 'app', // 'app' (prenotazione cliente) o 'ai' (assistente)
+    });
     console.log('[addBooking] INSERT result:', { data: result?.data, error: result?.error });
     const { data, error } = result;
     if (error) {
@@ -400,11 +556,30 @@ export const AppProvider = ({ children }) => {
         setCurrentUser(null);
         throw new Error('La tua sessione non è più valida. Effettua di nuovo l\'accesso.');
       }
+      // Indice unico "una prenotazione al giorno" o "slot occupato" sul DB (rete di sicurezza anti race-condition)
+      if (error.code === '23505' || msg.includes('duplicate key') || msg.includes('one_per_client_day')) {
+        if (msg.includes('idx_unique_active_booking_slot')) {
+          throw new Error(`Spiacenti, lo slot delle ${booking.time} con ${booking.barber} è stato appena occupato da un altro cliente. Scegli un altro orario.`);
+        }
+        throw new Error(`Hai già una prenotazione attiva per il ${booking.date}. Annullala prima di prenotarne un'altra per lo stesso giorno.`);
+      }
       throw error;
     }
     const nb = mapBooking(data);
     setBookings(prev => [nb, ...prev]);
-    sendBookingEmail(emailParams);
+    // Prenotazione confermata subito → email di conferma immediata al cliente
+    const toEmail = currentUser?.email || booking.clientEmail;
+    if (toEmail) {
+      sendBookingEmail({
+        to_email:    toEmail,
+        client_name: booking.clientName,
+        barber:      booking.barber,
+        service:     booking.service,
+        date:        booking.date,
+        time:        booking.time,
+        price:       booking.price,
+      });
+    }
     return nb;
   };
 
@@ -419,19 +594,27 @@ export const AppProvider = ({ children }) => {
   // Genera tutte le date di una serie periodica per `durationDays` giorni a partire da `startFrom`.
   // Salta lunedì (chiuso) e domenica (chiuso). Per "monthly" usa mese+1 ricorsivo,
   // per weekly/biweekly aggiunge intervalDays.
-  const generatePeriodicDates = (startFromDate, frequency, durationDays = 365) => {
+  // `weekday` opzionale (2=Mar … 6=Sab): se indicato, ogni occorrenza cade su quel
+  // giorno della settimana. Altrimenti salta solo lunedì/domenica (chiuso).
+  const generatePeriodicDates = (startFromDate, frequency, durationDays = 365, weekday = null) => {
     const intervalMap = { weekly: 7, biweekly: 14, monthly: 30 };
     const result = [];
     const limit = new Date(startFromDate);
     limit.setDate(limit.getDate() + durationDays);
 
-    let current = new Date(startFromDate);
-    // Sposta al primo giorno disponibile (no lun/dom)
-    let safety = 0;
-    while (current.getDay() === 0 || current.getDay() === 1) {
-      current.setDate(current.getDate() + 1);
-      if (++safety > 7) break;
-    }
+    // Allinea una data: al giorno scelto (Mar-Sab) se fornito, altrimenti al primo
+    // giorno di apertura (no lun/dom).
+    const snap = (d) => {
+      let safety = 0;
+      if (weekday != null) {
+        while (d.getDay() !== weekday && safety < 14) { d.setDate(d.getDate() + 1); safety++; }
+      } else {
+        while (d.getDay() === 0 || d.getDay() === 1) { d.setDate(d.getDate() + 1); if (++safety > 7) break; }
+      }
+      return d;
+    };
+
+    let current = snap(new Date(startFromDate));
 
     while (current <= limit) {
       result.push(new Date(current));
@@ -441,13 +624,7 @@ export const AppProvider = ({ children }) => {
       } else {
         next.setDate(next.getDate() + (intervalMap[frequency] || 7));
       }
-      // Salta lun/dom
-      safety = 0;
-      while (next.getDay() === 0 || next.getDay() === 1) {
-        next.setDate(next.getDate() + 1);
-        if (++safety > 7) break;
-      }
-      current = next;
+      current = snap(next);
     }
     return result;
   };
@@ -460,18 +637,21 @@ export const AppProvider = ({ children }) => {
     // Inizio: almeno 3 giorni nel futuro per dare margine al cliente
     if (!periodicBooking.startDate) startDate.setDate(startDate.getDate() + 3);
 
-    // 1 anno di occorrenze
-    const dates = generatePeriodicDates(startDate, frequency, 365);
+    // 1 anno di occorrenze (su un giorno fisso della settimana se indicato)
+    const weekday = (periodicBooking.weekday != null) ? Number(periodicBooking.weekday) : null;
+    const dates = generatePeriodicDates(startDate, frequency, 365, weekday);
     if (dates.length === 0) {
       throw new Error('Impossibile generare le date della prenotazione periodica.');
     }
 
+    // Data in formato locale YYYY-MM-DD (NO toISOString: la sera sposterebbe al giorno prima)
+    const localDateStr = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     // Prepara le righe da inserire
     const rows = dates.map(d => ({
       client_name:        clientName,
       client_id:          clientId,
       service:            periodicBooking.service,
-      date:               d.toISOString().slice(0, 10),
+      date:               localDateStr(d),
       time:               periodicBooking.time,
       barber:             periodicBooking.barber,
       price:              periodicBooking.price,
@@ -645,39 +825,233 @@ export const AppProvider = ({ children }) => {
 
   const incrementPageViews = () => setPageViews(prev => prev + 1);
 
-  // ─── CLIENTI REGISTRATI (solo admin) ──────────────────────────────────────
+  // ─── RUBRICA CLIENTI (solo admin) ─────────────────────────────────────────
+  // Unisce i clienti-app (tabella profiles) + i clienti walk-in/telefonici
+  // (tabella clients, inseriti a mano dal barbiere). Dedup per telefono/email.
   const fetchClients = async () => {
     try {
-      const { data, error } = await Promise.race([
-        supabase.from('profiles').select('user_id, name, email, phone, created_at').order('name', { ascending: true }),
-        new Promise((_, r) => setTimeout(() => r(new Error('clients_timeout')), 6000)),
+      const [profRes, cliRes] = await Promise.all([
+        Promise.race([
+          supabase.from('profiles').select('user_id, name, email, phone, created_at').order('name', { ascending: true }),
+          new Promise((_, r) => setTimeout(() => r(new Error('clients_timeout')), 6000)),
+        ]).catch(() => ({ data: [] })),
+        Promise.race([
+          supabase.from('clients').select('id, name, email, phone, source, created_at').order('name', { ascending: true }),
+          new Promise((_, r) => setTimeout(() => r(new Error('clients_timeout')), 6000)),
+        ]).catch(() => ({ data: [] })),
       ]);
-      if (error) throw error;
-      if (Array.isArray(data)) {
-        setClients(data.map(c => ({
-          id:        c.user_id,
-          name:      c.name || (c.email || '').split('@')[0] || 'Senza nome',
-          email:     c.email || '',
-          phone:     c.phone || '',
-          createdAt: c.created_at || null,
-        })));
-      }
+
+      const appClients = (Array.isArray(profRes?.data) ? profRes.data : []).map(c => ({
+        id:        c.user_id,
+        name:      c.name || (c.email || '').split('@')[0] || 'Senza nome',
+        email:     c.email || '',
+        phone:     c.phone || '',
+        source:    'app',
+        createdAt: c.created_at || null,
+      }));
+
+      const walkinClients = (Array.isArray(cliRes?.data) ? cliRes.data : []).map(c => ({
+        id:        c.id,
+        name:      c.name || 'Senza nome',
+        email:     c.email || '',
+        phone:     c.phone || '',
+        source:    c.source || 'walkin',
+        createdAt: c.created_at || null,
+      }));
+
+      // Dedup: un walk-in che coincide (telefono o email) con un cliente-app viene scartato
+      const norm = (s) => (s || '').replace(/[^\d]/g, '');
+      const appKeys = new Set();
+      appClients.forEach(c => {
+        if (c.phone) appKeys.add('p' + norm(c.phone));
+        if (c.email) appKeys.add('e' + c.email.toLowerCase());
+      });
+      const walkinDedup = walkinClients.filter(c => {
+        if (c.phone && appKeys.has('p' + norm(c.phone))) return false;
+        if (c.email && appKeys.has('e' + c.email.toLowerCase())) return false;
+        return true;
+      });
+
+      const merged = [...appClients, ...walkinDedup].sort((a, b) =>
+        (a.name || '').localeCompare(b.name || '', 'it')
+      );
+      setClients(merged);
     } catch (e) {
       // silenzioso: la tab clienti mostrerà fallback
     }
   };
 
+  // Crea un cliente walk-in/telefonico nella rubrica. Ritorna { id, name, phone, email }.
+  // Se esiste già un walk-in con lo stesso telefono, lo riusa invece di duplicarlo.
+  const addClient = async ({ name, phone = '', email = '', source = 'walkin' }) => {
+    const cleanName = (name || '').trim();
+    if (!cleanName) throw new Error('Il nome del cliente è obbligatorio.');
+    const norm = (s) => (s || '').replace(/[^\d]/g, '');
+
+    // Riusa un cliente esistente con stesso telefono (evita duplicati in rubrica)
+    if (phone) {
+      const existing = (clients || []).find(c => c.phone && norm(c.phone) === norm(phone));
+      if (existing && existing.source !== 'app') return existing;
+    }
+
+    try {
+      const { data, error } = await Promise.race([
+        supabase.from('clients').insert({
+          name:   cleanName,
+          phone:  (phone || '').trim(),
+          email:  (email || '').trim().toLowerCase(),
+          source,
+        }).select().single(),
+        new Promise((_, r) => setTimeout(() => r(new Error('sb_timeout')), 6000)),
+      ]);
+      if (error) throw error;
+      const nc = {
+        id: data.id, name: data.name, phone: data.phone || '',
+        email: data.email || '', source: data.source || 'walkin',
+        createdAt: data.created_at || null,
+      };
+      setClients(prev => [nc, ...prev].sort((a, b) => (a.name || '').localeCompare(b.name || '', 'it')));
+      return nc;
+    } catch (e) {
+      // Fallback locale: anche se l'insert fallisce, restituiamo un cliente effimero
+      return { id: `local-${Date.now()}`, name: cleanName, phone, email, source };
+    }
+  };
+
+  // L'ADMIN prenota per conto di un cliente (telefonata / walk-in).
+  // client_id resta NULL (non è l'admin!): il cliente è identificato da nome+telefono
+  // e collegato alla rubrica tramite client_ref. Stato 'confirmed' (l'ha preso il barbiere).
+  const addBookingAdmin = async (booking) => {
+    // Se non è collegato a un cliente di rubrica esistente, lo crea (popola la rubrica)
+    let clientRef = booking.clientRef || null;
+    if (!clientRef && booking.clientName) {
+      try {
+        const c = await addClient({
+          name:  booking.clientName,
+          phone: booking.clientPhone || '',
+          email: booking.clientEmail || '',
+          source: 'walkin',
+        });
+        if (c?.id && !String(c.id).startsWith('local-')) clientRef = c.id;
+      } catch (_) {}
+    }
+
+    const result = await insertBookingWithFallback({
+      client_name:  booking.clientName,
+      client_id:    null,
+      client_ref:   clientRef,
+      client_phone: booking.clientPhone || '',
+      client_email: booking.clientEmail || '',
+      service:      booking.service,
+      date:         booking.date,
+      time:         booking.time,
+      barber:       booking.barber,
+      price:        booking.price,
+      slots:        booking.slots ?? 1,
+      status:       'confirmed',
+      is_periodic:  false,
+      // 'manual' = barbiere prenota per un cliente registrato in app;
+      // 'walkin' = cliente senza app (telefono / passaggio in negozio)
+      source:       booking.source || 'walkin',
+    });
+    const { data, error } = result;
+    if (error) throw error;
+    const nb = mapBooking(data);
+    setBookings(prev => [nb, ...prev]);
+    // Email di conferma se il cliente ha lasciato un indirizzo
+    if (booking.clientEmail) {
+      sendBookingEmail({
+        to_email:    booking.clientEmail,
+        client_name: booking.clientName,
+        barber:      booking.barber,
+        service:     booking.service,
+        date:        booking.date,
+        time:        booking.time,
+        price:       booking.price,
+      });
+    }
+    return nb;
+  };
+
+  // ─── LISTA D'ATTESA (il cliente si mette in coda) ─────────────────────────
+  // Inserisce il cliente corrente nella tabella waiting_queue. Il barbiere la vede
+  // nel pannello (Agenda → Coda) e lo avvisa quando si libera un posto.
+  const addToWaitingQueue = async ({ service = '', barber = '', note = '' } = {}) => {
+    const { data: { session } } = await supabase.auth.getSession();
+    const uid = session?.user?.id || null;
+    if (!uid) throw new Error('Devi effettuare l\'accesso per metterti in lista d\'attesa.');
+    const { error } = await supabase.from('waiting_queue').insert({
+      client_id: uid,
+      name:    currentUser?.name || 'Cliente',
+      phone:   currentUser?.phone || '',
+      service, barber, note,
+      status:  'waiting',
+    });
+    if (error) throw error;
+    return true;
+  };
+
+  // ─── GRADIMENTO APP (rating 1–5) ──────────────────────────────────────────
+  // Salva/aggiorna il voto dell'utente corrente (upsert su user_id).
+  const submitAppRating = async (rating) => {
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const uid = session?.user?.id;
+      if (!uid) return false;
+      await supabase.from('app_ratings').upsert(
+        { user_id: uid, rating, updated_at: new Date().toISOString() },
+        { onConflict: 'user_id' }
+      );
+      return true;
+    } catch (_) { return false; }
+  };
+
+  // Aggregato per le statistiche admin: { count, avg, dist: {1..5} }
+  const fetchAppRatingStats = async () => {
+    try {
+      const { data, error } = await Promise.race([
+        supabase.from('app_ratings').select('rating'),
+        new Promise((_, r) => setTimeout(() => r(new Error('timeout')), 6000)),
+      ]);
+      if (error || !Array.isArray(data)) return { count: 0, avg: 0, dist: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 } };
+      const dist = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+      let sum = 0;
+      data.forEach(r => { if (r.rating >= 1 && r.rating <= 5) { dist[r.rating]++; sum += r.rating; } });
+      const count = data.length;
+      return { count, avg: count ? +(sum / count).toFixed(1) : 0, dist };
+    } catch (_) {
+      return { count: 0, avg: 0, dist: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 } };
+    }
+  };
+
+  // Barbieri con lo stato ferie applicato dalle impostazioni (periodo from/to)
+  const today = new Date().toISOString().slice(0, 10);
+  const barbersWithVacation = barbers.map(b => {
+    const v = barberVacations[String(b.id)];
+    const active = v && (!v.to || v.to >= today);
+    return active
+      ? { ...b, onVacation: true, vacationFrom: v.from || null, vacationTo: v.to || null }
+      : { ...b, onVacation: b.onVacation || false, vacationFrom: null, vacationTo: null };
+  });
+
   return (
     <AppContext.Provider value={{
       isLoggedIn, isAdmin, currentUser, loading,
-      bookings, periodicBookings, users, clients, barbers, notifications, pageViews,
+      bookings, periodicBookings, users, clients, barbers: barbersWithVacation, notifications, pageViews,
       loginAdmin, loginUser, registerUser, logout,
-      addBooking, addPeriodicBooking,
+      addBooking, addPeriodicBooking, addBookingAdmin, addClient,
       hasActivePeriodic, cancelPeriodicSeries,
       updateBookingStatus, cancelBooking, updateBooking,
       setBarberVacation, updateBarberPhoto,
       addNotification, markNotificationRead, markAllNotificationsRead,
-      incrementPageViews, fetchBookings, fetchClients,
+      incrementPageViews, fetchBookings, fetchBusySlots, fetchClients,
+      announcements, fetchAnnouncements,
+      features, fetchAppSettings, salonInfo,
+      adminTheme, toggleAdminTheme,
+      // Alias globali: il tema vale per TUTTA l'app (non solo admin)
+      theme: adminTheme, toggleTheme: toggleAdminTheme,
+      submitAppRating, fetchAppRatingStats,
+      addToWaitingQueue,
     }}>
       {children}
     </AppContext.Provider>

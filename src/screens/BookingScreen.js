@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View, Text, ScrollView, TouchableOpacity, StyleSheet,
   Modal, ActivityIndicator, Dimensions, StatusBar, Image,
@@ -6,20 +6,30 @@ import {
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useApp } from '../context/AppContext';
+import { getPalette } from '../theme';
 import { SERVICES, BARBERS, BARBER_PHOTOS } from '../data/appData';
-import { getResidualTimes } from '../utils/calendarUtils';
 import { downloadICS } from '../utils/emailService';
 import { ensureValidToken } from '../utils/authService';
 
 const { width } = Dimensions.get('window');
 
-// Slot da 30 minuti — mattina 08:30-12:30, pomeriggio 15:00-20:30
-const TIMES = [
-  '08:30', '09:00', '09:30', '10:00', '10:30', '11:00', '11:30',
-  '12:00', '12:30', '15:00', '15:30', '16:00', '16:30', '17:00',
-  '17:30', '18:00', '18:30', '19:00', '19:30', '20:00', '20:30',
-];
+// ─── Slot ogni 15 minuti, orario di apertura per barbiere ────────────────────
+const SLOT_MIN = 15;
+const toMin = (hm) => { const [h, m] = (hm || '00:00').split(':').map(Number); return h * 60 + m; };
+const toHM = (min) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
 
+// Orario di apertura: Angelo dalle 08:00, gli altri dalle 09:00
+function openMinFor(barberName) {
+  return barberName === 'Angelo' ? toMin('08:00') : toMin('09:00');
+}
+// Blocchi di lavoro [inizioMin, fineMin] del giorno (sabato continuato, feriali con pausa pranzo)
+function blocksFor(date, barberName) {
+  const open = openMinFor(barberName);
+  const dow = date.getDay();
+  if (dow === 6) return [[open, toMin('20:30')]];                   // sabato
+  return [[open, toMin('13:00')], [toMin('15:00'), toMin('21:00')]]; // mar-ven
+}
+// Durata effettiva di una prenotazione (dal servizio per nome; fallback slot×30)
 const DAYS_IT = ['Dom', 'Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab'];
 const MONTHS_IT = ['Gen', 'Feb', 'Mar', 'Apr', 'Mag', 'Giu', 'Lug', 'Ago', 'Set', 'Ott', 'Nov', 'Dic'];
 
@@ -31,62 +41,37 @@ function formatDateStr(date) {
   return `${y}-${m}-${d}`;
 }
 
-function generateDates(count = 20) {
+// Tutti i giorni apribili (no Dom/Lun chiusi) da OGGI fino a ~2 mesi avanti
+function generateDates(monthsAhead = 2) {
   const dates = [];
   const now = new Date();
-  for (let i = 1; i <= count + 10; i++) {
-    const d = new Date(now);
-    d.setDate(now.getDate() + i);
-    if (d.getDay() !== 0 && d.getDay() !== 1) {
-      dates.push(d);
-      if (dates.length >= count) break;
-    }
+  const end = new Date(now);
+  end.setMonth(end.getMonth() + monthsAhead);
+  const d = new Date(now);
+  d.setHours(0, 0, 0, 0); // include oggi
+  while (d <= end) {
+    if (d.getDay() !== 0 && d.getDay() !== 1) dates.push(new Date(d));
+    d.setDate(d.getDate() + 1);
   }
   return dates;
-}
-
-function getSlotAvailability(bookings, barberName, dateStr, selectedService) {
-  // Slot REALMENTE occupati da altre prenotazioni di questo barbiere
-  const realBooked = new Set();
-  const barberBookings = bookings.filter(b =>
-    b.barber === barberName && b.date === dateStr && b.status !== 'cancelled'
-  );
-  barberBookings.forEach(b => {
-    const svc = SERVICES.find(s => s.name === b.service);
-    const slots = svc ? (svc.slots ?? 1) : (b.slots ?? 1);
-    if (slots === 0) return; // booking micro: non occupa slot da 30 min
-    const idx = TIMES.indexOf(b.time);
-    if (idx >= 0) {
-      for (let i = 0; i < slots; i++) {
-        if (TIMES[idx + i]) realBooked.add(TIMES[idx + i]);
-      }
-    }
-  });
-
-  // Slot non utilizzabili dal servizio scelto (fine giornata o pausa pranzo)
-  const unavailable = new Set();
-  if (selectedService) {
-    const newSlots = selectedService.slots ?? 1;
-    if (newSlots > 0) {
-      TIMES.forEach((t, idx) => {
-        for (let i = 1; i < newSlots; i++) {
-          if (!TIMES[idx + i]) unavailable.add(t);
-        }
-      });
-      // 12:30 è l'ultimo slot mattutino: un servizio multi-slot sforerebbe la pausa pranzo
-      if (newSlots > 1) unavailable.add('12:30');
-    }
-  }
-
-  return { realBooked, unavailable };
 }
 
 // Step order: Barbiere → Servizio → Data → Orario → Conferma
 const STEPS = ['Barbiere', 'Servizio', 'Data', 'Orario', 'Conferma'];
 
 export default function BookingScreen({ route, navigation }) {
-  const { addBooking, currentUser, bookings, barbers, hasActivePeriodic } = useApp();
+  const { addBooking, currentUser, barbers, hasActivePeriodic, fetchBookings, fetchBusySlots, theme } = useApp();
+  const c = getPalette(theme);
+  const styles = makeStyles(c);
+  const bgColors = c.isDark ? ['#0A0A0A', '#141414'] : ['#FBFAF7', '#F1E9D8'];
   const preselected = route?.params?.selectedService || null;
+
+  // Navigazione robusta verso una tab dentro MainTabs (Booking è uno screen
+  // dello stack radice: navigate('Home') diretto non risolve la tab annidata).
+  const goToTab = (tab) => {
+    try { navigation.navigate('MainTabs', { screen: tab }); }
+    catch (_) { if (navigation.canGoBack()) navigation.goBack(); }
+  };
 
   const activePeriodic = currentUser?.id ? hasActivePeriodic(currentUser.id) : null;
 
@@ -98,27 +83,45 @@ export default function BookingScreen({ route, navigation }) {
   const [confirming, setConfirming] = useState(false);
   const [showModal, setShowModal] = useState(false);
   const [confirmError, setConfirmError] = useState('');
+  const [dayBusy, setDayBusy] = useState([]); // slot occupati del giorno (senza dati personali)
 
-  const dates = generateDates(20);
+  const dates = generateDates(2);
 
-  const { realBooked, unavailable } = getSlotAvailability(
-    bookings,
-    selectedBarber?.name || '',
-    selectedDate ? formatDateStr(selectedDate) : '',
-    selectedService
-  );
+  const dateStr = selectedDate ? formatDateStr(selectedDate) : '';
+  const serviceDur = selectedService?.duration || 30;
+  const todayStr = formatDateStr(new Date());
+  const isTodaySelected = !!selectedDate && dateStr === todayStr;
+  const nowPlusMin = (() => { const d = new Date(); return d.getHours() * 60 + d.getMinutes() + 15; })();
 
-  // 15-min residui da Taglio+Barba (sempre calcolati se barbiere+data scelti, anche per servizi non micro:
-  // sono visibili anche al cliente che ha scelto Taglio, cosi' sa che esistono e puo' scegliere un micro)
-  const isMicroService = !!selectedService?.microSlot;
-  const residualTimes = (selectedBarber && selectedDate)
-    ? Array.from(getResidualTimes(bookings, selectedBarber.name, formatDateStr(selectedDate))).sort()
+  // Carica gli slot occupati del giorno selezionato (canale senza dati personali)
+  useEffect(() => {
+    let cancelled = false;
+    if (!dateStr) { setDayBusy([]); return; }
+    fetchBusySlots(dateStr).then(rows => { if (!cancelled) setDayBusy(rows || []); });
+    return () => { cancelled = true; };
+  }, [dateStr]);
+
+  // Intervalli [inizio, fine] già occupati dal barbiere scelto in quel giorno
+  const busy = (selectedBarber && selectedDate)
+    ? dayBusy
+        .filter(b => b.barber === selectedBarber.name)
+        .map(b => { const s = toMin(b.time); return [s, s + (b.durationMin || 30)]; })
     : [];
-  // Filtro client-side: mostriamo SOLO orari liberi (no rossi/occupati né "N/D")
-  const availableTimes = TIMES.filter(t => !realBooked.has(t) && !unavailable.has(t));
-  const displayTimes = isMicroService
-    ? residualTimes
-    : [...availableTimes, ...residualTimes].sort((a, b) => a.localeCompare(b));
+
+  // Tutti gli inizi-slot liberi (ogni 15') in cui il servizio scelto ci sta nel blocco di lavoro
+  const displayTimes = (selectedBarber && selectedDate && selectedService)
+    ? (() => {
+        const out = [];
+        for (const [bs, be] of blocksFor(selectedDate, selectedBarber.name)) {
+          for (let t = bs; t + serviceDur <= be; t += SLOT_MIN) {
+            if (isTodaySelected && t < nowPlusMin) continue;            // niente orari passati se è oggi
+            const conflict = busy.some(([s, e]) => t < e && (t + serviceDur) > s);
+            if (!conflict) out.push(toHM(t));
+          }
+        }
+        return out;
+      })()
+    : [];
 
   // Mostra un dialog "Sessione scaduta" che rimanda alla Login
   const showSessionExpiredDialog = () => {
@@ -181,6 +184,7 @@ export default function BookingScreen({ route, navigation }) {
       resolved = true;
       clearTimeout(safetyTimer);
       console.log('[Booking] addBooking OK', result);
+      fetchBookings?.(); // compare subito tra "Le mie prenotazioni"
       setConfirming(false);
       setShowModal(true);
     } catch (e) {
@@ -226,9 +230,9 @@ export default function BookingScreen({ route, navigation }) {
   if (activePeriodic) {
     return (
       <View style={styles.container}>
-        <StatusBar barStyle="light-content" />
-        <LinearGradient colors={['#0A0A0A', '#141414']} style={styles.header}>
-          <TouchableOpacity onPress={() => navigation.navigate('Home')} style={styles.backBtn}>
+        <StatusBar barStyle={c.isDark ? 'light-content' : 'dark-content'} />
+        <LinearGradient colors={bgColors} style={styles.header}>
+          <TouchableOpacity onPress={() => goToTab('Home')} style={styles.backBtn}>
             <Text style={styles.backIcon}>‹</Text>
           </TouchableOpacity>
           <Text style={styles.headerTitle}>Prenota</Text>
@@ -270,7 +274,7 @@ export default function BookingScreen({ route, navigation }) {
 
               <TouchableOpacity
                 style={styles.blockBtnPrimary}
-                onPress={() => navigation.navigate('Profile')}
+                onPress={() => goToTab('Profile')}
               >
                 <LinearGradient colors={['#C9A84C', '#A87C30']} style={styles.blockBtnGrad}>
                   <Text style={styles.blockBtnText}>Vai al Profilo →</Text>
@@ -279,7 +283,7 @@ export default function BookingScreen({ route, navigation }) {
 
               <TouchableOpacity
                 style={styles.blockBtnSecondary}
-                onPress={() => navigation.navigate('Home')}
+                onPress={() => goToTab('Home')}
               >
                 <Text style={styles.blockBtnSecondaryText}>Torna alla Home</Text>
               </TouchableOpacity>
@@ -292,11 +296,11 @@ export default function BookingScreen({ route, navigation }) {
 
   return (
     <View style={styles.container}>
-      <StatusBar barStyle="light-content" />
+      <StatusBar barStyle={c.isDark ? 'light-content' : 'dark-content'} />
 
-      <LinearGradient colors={['#0A0A0A', '#141414']} style={styles.header}>
+      <LinearGradient colors={bgColors} style={styles.header}>
         <TouchableOpacity
-          onPress={() => step > 0 ? setStep(s => s - 1) : navigation.navigate('Home')}
+          onPress={() => step > 0 ? setStep(s => s - 1) : goToTab('Home')}
           style={styles.backBtn}
         >
           <Text style={styles.backIcon}>‹</Text>
@@ -354,7 +358,9 @@ export default function BookingScreen({ route, navigation }) {
                       <Text style={styles.barberBigName}>{barber.name}</Text>
                       {isOnVacation && (
                         <View style={styles.vacationPill}>
-                          <Text style={styles.vacationPillText}>🏖️ In Ferie</Text>
+                          <Text style={styles.vacationPillText}>
+                            🏖️ In Ferie{barber.vacationTo ? ` fino al ${new Date(barber.vacationTo + 'T12:00:00').toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit' })}` : ''}
+                          </Text>
                         </View>
                       )}
                     </View>
@@ -413,29 +419,33 @@ export default function BookingScreen({ route, navigation }) {
           </View>
         )}
 
-        {/* Step 2: Scegli Data */}
+        {/* Step 2: Scegli Data — striscia orizzontale scorrevole (fino a 2 mesi) */}
         {step === 2 && (
           <View style={styles.stepContent}>
             <Text style={styles.stepTitle}>Scegli la Data</Text>
-            <View style={styles.dateGrid}>
-              {dates.map((date, i) => (
-                <TouchableOpacity
-                  key={i}
-                  style={[styles.dateCard, selectedDate?.toDateString() === date.toDateString() && styles.dateCardActive]}
-                  onPress={() => { setSelectedDate(date); setSelectedTime(null); }}
-                >
-                  <Text style={[styles.dateDay, selectedDate?.toDateString() === date.toDateString() && styles.dateDayActive]}>
-                    {DAYS_IT[date.getDay()]}
-                  </Text>
-                  <Text style={[styles.dateNum, selectedDate?.toDateString() === date.toDateString() && styles.dateNumActive]}>
-                    {date.getDate()}
-                  </Text>
-                  <Text style={[styles.dateMonth, selectedDate?.toDateString() === date.toDateString() && styles.dateMonthActive]}>
-                    {MONTHS_IT[date.getMonth()]}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
+            <Text style={styles.stepSubtitle}>Scorri lateralmente → disponibili i prossimi 2 mesi</Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.dateStrip}
+            >
+              {dates.map((date, i) => {
+                const active = selectedDate?.toDateString() === date.toDateString();
+                const isToday = formatDateStr(date) === todayStr;
+                return (
+                  <TouchableOpacity
+                    key={i}
+                    style={[styles.dateChip, active && styles.dateChipActive, isToday && !active && styles.dateChipToday]}
+                    onPress={() => { setSelectedDate(date); setSelectedTime(null); }}
+                    activeOpacity={0.8}
+                  >
+                    <Text style={[styles.dateChipDay, active && styles.dateChipActiveText, isToday && { color: '#C9A84C', fontWeight: '800' }]}>{isToday ? 'Oggi' : DAYS_IT[date.getDay()]}</Text>
+                    <Text style={[styles.dateChipNum, active && styles.dateChipActiveText]}>{date.getDate()}</Text>
+                    <Text style={[styles.dateChipMonth, active && styles.dateChipActiveText]}>{MONTHS_IT[date.getMonth()]}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
           </View>
         )}
 
@@ -443,99 +453,33 @@ export default function BookingScreen({ route, navigation }) {
         {step === 3 && (
           <View style={styles.stepContent}>
             <Text style={styles.stepTitle}>Scegli l'Orario</Text>
-            {isMicroService && (
-              <View style={styles.microInfoBox}>
-                <Text style={styles.microInfoIcon}>💡</Text>
-                <Text style={styles.microInfoText}>
-                  Questo servizio da 15 min si prenota nei "ritagli" lasciati liberi dopo un Taglio + Barba (45 min).
-                </Text>
-              </View>
-            )}
-            {!isMicroService && (
-              <View style={styles.legendRow}>
-                <View style={styles.legendItem}>
-                  <View style={[styles.legendDot, { backgroundColor: 'rgba(201,168,76,0.5)' }]} />
-                  <Text style={styles.legendText}>Disponibile</Text>
-                </View>
-                {residualTimes.length > 0 && (
-                  <View style={styles.legendItem}>
-                    <View style={[styles.legendDot, { backgroundColor: 'rgba(46,204,113,0.6)' }]} />
-                    <Text style={styles.legendText}>Libero 15'</Text>
-                  </View>
-                )}
-              </View>
-            )}
+            <Text style={styles.stepSubtitle}>
+              Slot ogni 15 min · {selectedBarber?.name} apre alle {toHM(openMinFor(selectedBarber?.name || ''))}
+            </Text>
             {displayTimes.length === 0 ? (
               <View style={styles.emptyMicroBox}>
-                <Text style={styles.emptyMicroIcon}>{isMicroService ? '🪒' : '📅'}</Text>
-                <Text style={styles.emptyMicroTitle}>
-                  {isMicroService
-                    ? 'Nessun residuo disponibile'
-                    : 'Nessun servizio disponibile per questa data'}
-                </Text>
+                <Text style={styles.emptyMicroIcon}>📅</Text>
+                <Text style={styles.emptyMicroTitle}>Nessun orario disponibile</Text>
                 <Text style={styles.emptyMicroText}>
-                  {isMicroService
-                    ? `Al momento ${selectedBarber?.name} non ha un Taglio + Barba prenotato per questo giorno, quindi non ci sono "code" da 15 min libere.`
-                    : `Tutti gli orari di ${selectedBarber?.name} per questa data sono già stati prenotati. Prova un'altra data o cambia barbiere.`}
+                  Tutti gli orari di {selectedBarber?.name} per questa data sono occupati. Prova un'altra data o cambia barbiere.
                 </Text>
               </View>
             ) : (
-              <View style={styles.timesGrid}>
-                {displayTimes.map((time, i) => {
-                  // Un orario è "residuo" se NON è nel set TIMES (es. 09:45)
-                  const isResidual    = !TIMES.includes(time);
-                  const isBooked      = !isResidual && realBooked.has(time);
-                  const isUnavailable = !isResidual && !isBooked && unavailable.has(time);
-                  // I residui sono tappabili solo se l'utente ha scelto un servizio micro.
-                  // Se ha scelto un servizio normale, mostriamo i residui come "info" non tappabili.
-                  const residualInfoMode = isResidual && !isMicroService;
-                  const isDisabled    = isBooked || isUnavailable || residualInfoMode;
-                  const isSelected    = selectedTime === time;
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.timesStrip}>
+                {displayTimes.map((time) => {
+                  const isSelected = selectedTime === time;
                   return (
                     <TouchableOpacity
-                      key={i}
-                      style={[
-                        styles.timeChip,
-                        isSelected && styles.timeChipActive,
-                        isBooked && styles.timeChipBooked,
-                        isUnavailable && styles.timeChipUnavailable,
-                        (isMicroService && isResidual) && styles.timeChipMicro,
-                        residualInfoMode && styles.timeChipResidualInfo,
-                      ]}
-                      onPress={() => {
-                        if (residualInfoMode) {
-                          const msg = `Lo slot delle ${time} è uno spazio da 15 min lasciato libero da un altro cliente.\n\nÈ prenotabile solo per:\n• Pulizia Collo (€4)\n• Rifinitura Basette (€5)\n\nVuoi cambiare servizio?`;
-                          if (Platform.OS === 'web') {
-                            if (window.confirm(msg)) setStep(1);
-                          } else {
-                            Alert.alert('Slot 15 minuti', msg, [
-                              { text: 'No', style: 'cancel' },
-                              { text: 'Sì, cambia servizio', onPress: () => setStep(1) },
-                            ]);
-                          }
-                          return;
-                        }
-                        if (!isDisabled) setSelectedTime(time);
-                      }}
-                      disabled={isBooked || isUnavailable}
+                      key={time}
+                      style={[styles.timeChip, isSelected && styles.timeChipActive]}
+                      onPress={() => setSelectedTime(time)}
+                      activeOpacity={0.8}
                     >
-                      <Text style={[
-                        styles.timeText,
-                        isSelected && styles.timeTextActive,
-                        isBooked && styles.timeTextBooked,
-                        isUnavailable && styles.timeTextUnavailable,
-                        residualInfoMode && { color: '#2ecc71' },
-                      ]}>
-                        {time}
-                      </Text>
-                      {isMicroService && isResidual && <Text style={styles.timeMicroLabel}>15 min</Text>}
-                      {residualInfoMode && <Text style={styles.timeMicroLabel}>libero 15'</Text>}
-                      {isBooked          && <Text style={styles.timeBookedLabel}>Occ.</Text>}
-                      {isUnavailable     && <Text style={styles.timeUnavailLabel}>N/D</Text>}
+                      <Text style={[styles.timeText, isSelected && styles.timeTextActive]}>{time}</Text>
                     </TouchableOpacity>
                   );
                 })}
-              </View>
+              </ScrollView>
             )}
           </View>
         )}
@@ -625,8 +569,8 @@ export default function BookingScreen({ route, navigation }) {
                 <View style={styles.modalSuccessCircle}>
                   <Text style={styles.modalSuccessIcon}>✓</Text>
                 </View>
-                <Text style={styles.modalTitle}>Prenotazione Confermata!</Text>
-                <Text style={styles.modalSubtitle}>Ti aspettiamo al salone 💈</Text>
+                <Text style={styles.modalTitle}>Prenotazione confermata!</Text>
+                <Text style={styles.modalSubtitle}>Ti abbiamo inviato l'email di conferma ✉️</Text>
               </LinearGradient>
 
               {/* Riepilogo barbiere */}
@@ -663,48 +607,18 @@ export default function BookingScreen({ route, navigation }) {
                 <Text style={styles.modalTotalValue}>€{selectedService?.price}</Text>
               </LinearGradient>
 
-              {currentUser?.email && (
-                <Text style={styles.modalEmailNote}>📧 Riepilogo inviato a {currentUser.email}</Text>
-              )}
-
-              {/* Bottone calendario con allarme 1h prima */}
-              <TouchableOpacity
-                style={styles.calendarBtn}
-                onPress={async () => {
-                  if (!selectedDate || !selectedTime || !selectedService || !selectedBarber) return;
-                  const y = selectedDate.getFullYear();
-                  const m = String(selectedDate.getMonth() + 1).padStart(2, '0');
-                  const d = String(selectedDate.getDate()).padStart(2, '0');
-                  const ok = await downloadICS({
-                    date: `${y}-${m}-${d}`,
-                    time: selectedTime,
-                    service: selectedService.name,
-                    barber: selectedBarber.name,
-                    slots: selectedService.slots ?? 1,
-                    durationMin: selectedService.duration,
-                  });
-                  if (Platform.OS === 'web') {
-                    if (ok) {
-                      window.alert('✅ File calendario scaricato!\n\nApri il file scaricato per aggiungerlo al tuo calendario.\nRiceverai una notifica 1 ora prima dell\'appuntamento.');
-                    } else {
-                      window.alert('⚠️ Non sono riuscito a generare il file calendario. Riprova oppure aggiungi manualmente l\'appuntamento.');
-                    }
-                  }
-                }}
-              >
-                <View style={styles.calendarBtnInner}>
-                  <Text style={styles.calendarBtnIcon}>🔔</Text>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.calendarBtnText}>Aggiungi al calendario</Text>
-                    <Text style={styles.calendarBtnSub}>Promemoria automatico 1 ora prima</Text>
-                  </View>
-                </View>
-              </TouchableOpacity>
+              <View style={styles.pendingInfo}>
+                <Text style={styles.pendingInfoIcon}>📩</Text>
+                <Text style={styles.pendingInfoText}>
+                  La trovi in <Text style={{ fontWeight: '900', color: '#C9A84C' }}>Le mie prenotazioni</Text> e puoi
+                  aggiungerla al calendario. Puoi <Text style={{ fontWeight: '900', color: '#2ecc71' }}>annullarla fino a 2 ore prima</Text> dell'orario.
+                </Text>
+              </View>
 
               {/* CTA buttons */}
               <TouchableOpacity
                 style={styles.modalBtnPrimary}
-                onPress={() => { setShowModal(false); navigation.navigate('Profile'); }}
+                onPress={() => { setShowModal(false); goToTab('Profile'); }}
               >
                 <LinearGradient colors={['#C9A84C', '#A87C30']} style={styles.modalBtnGrad}>
                   <Text style={styles.modalBtnText}>Vedi le mie prenotazioni →</Text>
@@ -713,7 +627,7 @@ export default function BookingScreen({ route, navigation }) {
 
               <TouchableOpacity
                 style={styles.modalBtnSecondary}
-                onPress={() => { setShowModal(false); navigation.navigate('Home'); }}
+                onPress={() => { setShowModal(false); goToTab('Home'); }}
               >
                 <Text style={styles.modalBtnSecondaryText}>Torna alla Home</Text>
               </TouchableOpacity>
@@ -726,47 +640,47 @@ export default function BookingScreen({ route, navigation }) {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0F0F0F' },
+const makeStyles = (c) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: c.bg1 },
   header: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingTop: 50, paddingBottom: 16, paddingHorizontal: 20,
   },
   backBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   backIcon: { color: '#C9A84C', fontSize: 32 },
-  headerTitle: { color: '#FFFFFF', fontSize: 18, fontWeight: '800' },
+  headerTitle: { color: c.textPrimary, fontSize: 18, fontWeight: '800' },
 
   stepsContainer: {
     flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16,
-    paddingVertical: 16, backgroundColor: '#0A0A0A',
+    paddingVertical: 16, backgroundColor: c.bg0,
   },
   stepItem: { alignItems: 'center' },
   stepDot: {
     width: 28, height: 28, borderRadius: 14,
-    backgroundColor: 'rgba(255,255,255,0.1)',
+    backgroundColor: c.surface,
     alignItems: 'center', justifyContent: 'center',
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.15)',
+    borderWidth: 1, borderColor: c.border,
   },
   stepDotActive: { backgroundColor: 'rgba(201,168,76,0.2)', borderColor: '#C9A84C' },
   stepDotDone: { backgroundColor: '#C9A84C', borderColor: '#C9A84C' },
-  stepNum: { color: 'rgba(255,255,255,0.4)', fontSize: 12, fontWeight: '700' },
+  stepNum: { color: c.textMuted, fontSize: 12, fontWeight: '700' },
   stepNumActive: { color: '#C9A84C' },
   stepCheck: { color: '#000000', fontSize: 12, fontWeight: '900' },
   stepLabel: { color: '#C9A84C', fontSize: 9, marginTop: 4, fontWeight: '600' },
-  stepLine: { flex: 1, height: 1, backgroundColor: 'rgba(255,255,255,0.1)', marginHorizontal: 4, marginBottom: 14 },
+  stepLine: { flex: 1, height: 1, backgroundColor: c.border, marginHorizontal: 4, marginBottom: 14 },
   stepLineActive: { backgroundColor: '#C9A84C' },
 
   content: { flex: 1 },
   stepContent: { padding: 20 },
-  stepTitle: { color: '#FFFFFF', fontSize: 20, fontWeight: '800', marginBottom: 6 },
-  stepSubtitle: { color: 'rgba(255,255,255,0.4)', fontSize: 13, marginBottom: 20 },
+  stepTitle: { color: c.textPrimary, fontSize: 20, fontWeight: '800', marginBottom: 6 },
+  stepSubtitle: { color: c.textMuted, fontSize: 13, marginBottom: 20 },
 
   // Barber big cards (Step 0)
   barberBigCard: {
     flexDirection: 'row', alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.05)', borderRadius: 16,
+    backgroundColor: c.surface, borderRadius: 16,
     padding: 16, marginBottom: 12,
-    borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.08)',
+    borderWidth: 1.5, borderColor: c.border,
   },
   barberBigCardActive: { borderColor: '#C9A84C', backgroundColor: 'rgba(201,168,76,0.08)' },
   barberBigCardVacation: { opacity: 0.5 },
@@ -776,9 +690,9 @@ const styles = StyleSheet.create({
   },
   barberBigInfo: { flex: 1 },
   barberBigNameRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 },
-  barberBigName: { color: '#FFFFFF', fontWeight: '800', fontSize: 18 },
+  barberBigName: { color: c.textPrimary, fontWeight: '800', fontSize: 18 },
   barberBigRole: { color: '#C9A84C', fontSize: 13, fontWeight: '600' },
-  barberBigSpec: { color: 'rgba(255,255,255,0.4)', fontSize: 11, marginTop: 4 },
+  barberBigSpec: { color: c.textMuted, fontSize: 11, marginTop: 4 },
   vacationPill: {
     backgroundColor: 'rgba(231,76,60,0.2)', borderRadius: 8,
     paddingHorizontal: 8, paddingVertical: 2,
@@ -797,9 +711,9 @@ const styles = StyleSheet.create({
   // Service cards (Step 1)
   optionCard: {
     flexDirection: 'row', alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.05)', borderRadius: 14,
+    backgroundColor: c.surface, borderRadius: 14,
     padding: 16, marginBottom: 10,
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
+    borderWidth: 1, borderColor: c.border,
   },
   optionCardActive: { borderColor: '#C9A84C', backgroundColor: 'rgba(201,168,76,0.08)' },
   optionIconWrap: {
@@ -808,8 +722,8 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center', marginRight: 14,
   },
   optionInfo: { flex: 1 },
-  optionName: { color: '#FFFFFF', fontWeight: '700', fontSize: 15 },
-  optionDetail: { color: 'rgba(255,255,255,0.5)', fontSize: 12, marginTop: 2 },
+  optionName: { color: c.textPrimary, fontWeight: '700', fontSize: 15 },
+  optionDetail: { color: c.textSecondary, fontSize: 12, marginTop: 2 },
   optionPrice: { color: '#C9A84C', fontWeight: '800', fontSize: 18 },
   selectedCheck: {
     width: 24, height: 24, borderRadius: 12,
@@ -821,33 +735,50 @@ const styles = StyleSheet.create({
   dateGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   dateCard: {
     width: (width - 60) / 4, alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.05)', borderRadius: 12, paddingVertical: 12,
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: c.surface, borderRadius: 12, paddingVertical: 12,
+    borderWidth: 1, borderColor: c.border,
   },
   dateCardActive: { backgroundColor: 'rgba(201,168,76,0.15)', borderColor: '#C9A84C' },
-  dateDay: { color: 'rgba(255,255,255,0.5)', fontSize: 11, fontWeight: '600' },
+  dateDay: { color: c.textSecondary, fontSize: 11, fontWeight: '600' },
   dateDayActive: { color: '#C9A84C' },
-  dateNum: { color: '#FFFFFF', fontSize: 22, fontWeight: '900', marginVertical: 2 },
+  dateNum: { color: c.textPrimary, fontSize: 22, fontWeight: '900', marginVertical: 2 },
   dateNumActive: { color: '#C9A84C' },
-  dateMonth: { color: 'rgba(255,255,255,0.4)', fontSize: 10 },
+  dateMonth: { color: c.textMuted, fontSize: 10 },
   dateMonthActive: { color: '#C9A84C' },
+
+  // Striscia data orizzontale (stile Managely)
+  dateStrip: { flexDirection: 'row', alignItems: 'flex-end', gap: 10, paddingVertical: 6, paddingRight: 24 },
+  dateChip: {
+    width: 78, paddingVertical: 14, borderRadius: 14,
+    backgroundColor: c.surface, borderWidth: 1, borderColor: c.border,
+    alignItems: 'center',
+  },
+  dateChipActive: { backgroundColor: 'rgba(201,168,76,0.15)', borderColor: '#C9A84C', borderWidth: 1.5 },
+  dateChipToday: { borderColor: 'rgba(201,168,76,0.55)' },
+  dateChipDay: { color: c.textSecondary, fontSize: 12, fontWeight: '600' },
+  dateChipNum: { color: c.textPrimary, fontSize: 24, fontWeight: '900', marginVertical: 3 },
+  dateChipMonth: { color: c.textMuted, fontSize: 11 },
+  dateChipActiveText: { color: '#C9A84C' },
+
+  // Striscia orari orizzontale
+  timesStrip: { flexDirection: 'row', gap: 10, paddingVertical: 6, paddingRight: 24 },
 
   // Times (Step 3)
   legendRow: { flexDirection: 'row', gap: 16, marginBottom: 12 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   legendDot: { width: 12, height: 12, borderRadius: 6 },
-  legendText: { color: 'rgba(255,255,255,0.5)', fontSize: 11 },
+  legendText: { color: c.textSecondary, fontSize: 11 },
   timesGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   timeChip: {
     paddingVertical: 10, paddingHorizontal: 12,
-    backgroundColor: 'rgba(255,255,255,0.05)', borderRadius: 10,
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: c.surface, borderRadius: 10,
+    borderWidth: 1, borderColor: c.border,
     alignItems: 'center', minWidth: 72,
   },
   timeChipActive: { backgroundColor: 'rgba(201,168,76,0.15)', borderColor: '#C9A84C' },
   timeChipBooked: { backgroundColor: 'rgba(231,76,60,0.08)', borderColor: 'rgba(231,76,60,0.2)', opacity: 0.6 },
   timeChipUnavailable: { backgroundColor: 'rgba(150,150,150,0.06)', borderColor: 'rgba(150,150,150,0.15)', opacity: 0.45 },
-  timeText: { color: 'rgba(255,255,255,0.7)', fontWeight: '600', fontSize: 14 },
+  timeText: { color: c.textSecondary, fontWeight: '600', fontSize: 14 },
   timeTextActive: { color: '#C9A84C' },
   timeTextBooked: { color: 'rgba(231,76,60,0.6)', fontSize: 12 },
   timeTextUnavailable: { color: 'rgba(180,180,180,0.6)', fontSize: 12 },
@@ -871,41 +802,41 @@ const styles = StyleSheet.create({
     borderWidth: 1, borderColor: 'rgba(46,204,113,0.35)',
   },
   microInfoIcon: { fontSize: 22 },
-  microInfoText: { flex: 1, color: 'rgba(255,255,255,0.75)', fontSize: 12, lineHeight: 16 },
+  microInfoText: { flex: 1, color: c.textSecondary, fontSize: 12, lineHeight: 16 },
 
   emptyMicroBox: {
     alignItems: 'center', paddingVertical: 30, paddingHorizontal: 20,
-    backgroundColor: 'rgba(255,255,255,0.04)', borderRadius: 14,
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: c.surface, borderRadius: 14,
+    borderWidth: 1, borderColor: c.border,
   },
   emptyMicroIcon: { fontSize: 44, marginBottom: 10 },
-  emptyMicroTitle: { color: '#FFFFFF', fontWeight: '800', fontSize: 16, marginBottom: 6 },
-  emptyMicroText: { color: 'rgba(255,255,255,0.5)', fontSize: 12, textAlign: 'center', lineHeight: 18 },
+  emptyMicroTitle: { color: c.textPrimary, fontWeight: '800', fontSize: 16, marginBottom: 6 },
+  emptyMicroText: { color: c.textSecondary, fontSize: 12, textAlign: 'center', lineHeight: 18 },
 
   // Summary (Step 4)
   summaryCard: { borderRadius: 16, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(201,168,76,0.3)' },
   summaryGrad: { padding: 20 },
   summaryBarberRow: { flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 16 },
   summaryBarberPhoto: { width: 56, height: 56, borderRadius: 28, borderWidth: 2, borderColor: '#C9A84C' },
-  summaryBarberName: { color: '#FFFFFF', fontWeight: '800', fontSize: 18 },
+  summaryBarberName: { color: c.textPrimary, fontWeight: '800', fontSize: 18 },
   summaryBarberRole: { color: '#C9A84C', fontSize: 12, marginTop: 2 },
   summaryRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 10 },
-  summaryLabel: { color: 'rgba(255,255,255,0.5)', fontSize: 13 },
-  summaryValue: { color: '#FFFFFF', fontWeight: '700', fontSize: 14 },
-  summaryDivider: { height: 1, backgroundColor: 'rgba(255,255,255,0.06)' },
+  summaryLabel: { color: c.textSecondary, fontSize: 13 },
+  summaryValue: { color: c.textPrimary, fontWeight: '700', fontSize: 14 },
+  summaryDivider: { height: 1, backgroundColor: c.border },
   totalPrice: { color: '#C9A84C', fontWeight: '900', fontSize: 24 },
 
   navButtons: {
     flexDirection: 'row', gap: 12, padding: 20,
-    backgroundColor: '#0A0A0A',
-    borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.06)',
+    backgroundColor: c.bg0,
+    borderTopWidth: 1, borderTopColor: c.border,
   },
   prevBtn: {
     flex: 1, paddingVertical: 16, alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: 14,
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)',
+    backgroundColor: c.surface, borderRadius: 14,
+    borderWidth: 1, borderColor: c.border,
   },
-  prevBtnText: { color: '#FFFFFF', fontWeight: '600', fontSize: 15 },
+  prevBtnText: { color: c.textPrimary, fontWeight: '600', fontSize: 15 },
   nextBtn: { flex: 2, borderRadius: 14, overflow: 'hidden' },
   nextBtnDisabled: { opacity: 0.5 },
   nextGrad: { paddingVertical: 16, alignItems: 'center' },
@@ -961,6 +892,14 @@ const styles = StyleSheet.create({
     color: 'rgba(201,168,76,0.6)', fontSize: 11, textAlign: 'center',
     marginTop: 12, marginHorizontal: 24,
   },
+  pendingInfo: {
+    flexDirection: 'row', alignItems: 'flex-start', gap: 10,
+    marginHorizontal: 24, marginTop: 14, padding: 12, borderRadius: 12,
+    backgroundColor: 'rgba(243,156,18,0.12)',
+    borderWidth: 1, borderColor: 'rgba(243,156,18,0.35)',
+  },
+  pendingInfoIcon: { fontSize: 20 },
+  pendingInfoText: { flex: 1, color: 'rgba(255,255,255,0.85)', fontSize: 12, lineHeight: 17 },
   errorBanner: {
     flexDirection: 'row', alignItems: 'center', gap: 10,
     backgroundColor: 'rgba(231,76,60,0.15)',
@@ -996,7 +935,7 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center', marginBottom: 14,
   },
   blockIcon: { fontSize: 40 },
-  blockTitle: { color: '#FFFFFF', fontSize: 20, fontWeight: '900', textAlign: 'center' },
+  blockTitle: { color: c.textPrimary, fontSize: 20, fontWeight: '900', textAlign: 'center' },
   blockSubtitle: { color: '#C9A84C', fontSize: 12, fontWeight: '700', marginTop: 4, letterSpacing: 1, marginBottom: 20 },
   blockBox: {
     width: '100%', backgroundColor: 'rgba(0,0,0,0.3)', borderRadius: 12,
