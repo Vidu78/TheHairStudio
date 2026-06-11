@@ -16,6 +16,7 @@ import BookingScreen from '../screens/BookingScreen';
 import PeriodicBookingScreen from '../screens/PeriodicBookingScreen';
 import ProfileScreen from '../screens/ProfileScreen';
 import ContactsScreen from '../screens/ContactsScreen';
+import DownloadAppScreen from '../screens/DownloadAppScreen';
 import AdminShell from '../screens/AdminShell';
 import { useApp } from '../context/AppContext';
 
@@ -29,6 +30,7 @@ const MAIN_TABS = [
   { name: 'PeriodicBooking', icon: '🔄', label: 'Periodica' },
   { name: 'Profile',         icon: '📋', label: 'Le Mie' },
   { name: 'Contacts',        icon: 'ℹ️',  label: 'Info' },
+  { name: 'DownloadApp',     icon: '📲', label: 'Scarica app' },
 ];
 
 // Custom tab bar — immune al font-scale del sistema operativo
@@ -148,6 +150,7 @@ function MainTabs() {
       <Tab.Screen name="PeriodicBooking" component={PeriodicBookingScreen} />
       <Tab.Screen name="Profile"         component={ProfileScreen} />
       <Tab.Screen name="Contacts"        component={ContactsScreen} />
+      <Tab.Screen name="DownloadApp"     component={DownloadAppScreen} />
     </Tab.Navigator>
   );
 }
