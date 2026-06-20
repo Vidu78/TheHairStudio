@@ -21,8 +21,7 @@ export const IS_RECOVERY_FLOW = (() => {
   try {
     return _initialHash.includes('type=recovery')
         || _initialSearch.includes('type=recovery')
-        || (_initialSearch.includes('code=') && _initialSearch.includes('recovery'))
-        || _initialHash.includes('access_token'); // implicit token presente = flusso auth
+        || (_initialSearch.includes('code=') && _initialSearch.includes('recovery'));
   } catch (_) { return false; }
 })();
 
