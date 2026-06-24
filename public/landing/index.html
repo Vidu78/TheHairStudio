@@ -1,0 +1,869 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5" />
+  <title>The Hair Studio — Barbiere a Noci (BA)</title>
+  <meta name="description" content="The Hair Studio, barbiere di eccellenza a Noci (BA). Taglio uomo, barba e trattamenti premium con Arcangelo, Pietro e Domenico. Prenota online." />
+  <meta property="og:title" content="The Hair Studio — Barbiere a Noci" />
+  <meta property="og:description" content="Stile, cura e precisione. Prenota il tuo appuntamento al The Hair Studio di Noci." />
+  <meta property="og:image" content="https://the-hair-studio.vercel.app/logo512.png" />
+  <meta property="og:url" content="https://the-hair-studio.vercel.app/landing/" />
+  <meta property="og:type" content="website" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="icon" href="/logo192.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;0,700;0,900;1,400;1,600&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet" />
+
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --gold: #C9A84C;
+      --gold-light: #E2C26A;
+      --gold-dim: rgba(201,168,76,0.12);
+      --gold-glow: rgba(201,168,76,0.25);
+      --black: #000000;
+      --bg: #0A0A0A;
+      --surface: #111111;
+      --card: #161616;
+      --card-hover: #1C1C1C;
+      --border: rgba(201,168,76,0.14);
+      --text: #FFFFFF;
+      --text-muted: rgba(255,255,255,0.52);
+      --text-dim: rgba(255,255,255,0.32);
+      --radius-sm: 10px;
+      --radius: 16px;
+      --radius-lg: 24px;
+      --font-display: 'Playfair Display', Georgia, serif;
+      --font-body: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      --transition: 0.35s cubic-bezier(0.4,0,0.2,1);
+    }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-body);
+      font-size: 16px;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    /* ── SCROLL ANIMATIONS ─────────────────────────────── */
+    .reveal {
+      opacity: 0;
+      transform: translateY(32px);
+      transition: opacity 0.7s cubic-bezier(0.4,0,0.2,1),
+                  transform 0.7s cubic-bezier(0.4,0,0.2,1);
+    }
+    .reveal.visible { opacity: 1; transform: translateY(0); }
+    .reveal-delay-1 { transition-delay: 0.1s; }
+    .reveal-delay-2 { transition-delay: 0.2s; }
+    .reveal-delay-3 { transition-delay: 0.3s; }
+    .reveal-delay-4 { transition-delay: 0.4s; }
+
+    /* ── NAVBAR ────────────────────────────────────────── */
+    .nav {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      z-index: 100;
+      padding: 0 6%;
+      height: 68px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: rgba(10,10,10,0);
+      border-bottom: 1px solid transparent;
+      transition: background var(--transition), border-color var(--transition), backdrop-filter var(--transition);
+    }
+    .nav.scrolled {
+      background: rgba(10,10,10,0.88);
+      border-color: var(--border);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+    }
+    .nav-logo {
+      font-family: var(--font-display);
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--gold);
+      letter-spacing: 0.04em;
+      text-decoration: none;
+    }
+    .nav-links {
+      display: flex;
+      gap: 32px;
+      list-style: none;
+    }
+    .nav-links a {
+      color: var(--text-muted);
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 500;
+      letter-spacing: 0.03em;
+      transition: color var(--transition);
+    }
+    .nav-links a:hover { color: var(--text); }
+    .nav-cta {
+      background: var(--gold);
+      color: var(--black);
+      padding: 9px 20px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      text-decoration: none;
+      letter-spacing: 0.02em;
+      transition: background var(--transition), transform 0.2s;
+    }
+    .nav-cta:hover { background: var(--gold-light); transform: translateY(-1px); }
+    .nav-mobile-toggle {
+      display: none;
+      background: none;
+      border: none;
+      cursor: pointer;
+      color: var(--text);
+      font-size: 22px;
+      padding: 6px;
+    }
+    .nav-mobile-menu {
+      display: none;
+      position: fixed;
+      top: 68px; left: 0; right: 0;
+      background: rgba(10,10,10,0.97);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border-bottom: 1px solid var(--border);
+      padding: 24px 6% 28px;
+      flex-direction: column;
+      gap: 20px;
+      z-index: 99;
+    }
+    .nav-mobile-menu.open { display: flex; }
+    .nav-mobile-menu a {
+      color: var(--text-muted);
+      text-decoration: none;
+      font-size: 16px;
+      font-weight: 500;
+      transition: color 0.2s;
+    }
+    .nav-mobile-menu a:hover { color: var(--text); }
+    .nav-mobile-menu .nav-cta { text-align: center; }
+
+    @media (max-width: 768px) {
+      .nav-links, .nav-cta { display: none; }
+      .nav-mobile-toggle { display: flex; }
+    }
+
+    /* ── HERO ──────────────────────────────────────────── */
+    .hero {
+      min-height: 100dvh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      overflow: hidden;
+      padding: 120px 6% 80px;
+    }
+    .hero-bg {
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(ellipse 70% 60% at 60% 40%, rgba(201,168,76,0.09) 0%, transparent 70%),
+        radial-gradient(ellipse 50% 50% at 20% 80%, rgba(201,168,76,0.05) 0%, transparent 60%);
+    }
+    .hero-grid {
+      position: absolute;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(201,168,76,0.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(201,168,76,0.04) 1px, transparent 1px);
+      background-size: 60px 60px;
+      mask-image: radial-gradient(ellipse 80% 80% at 50% 50%, black 0%, transparent 75%);
+      -webkit-mask-image: radial-gradient(ellipse 80% 80% at 50% 50%, black 0%, transparent 75%);
+    }
+    .hero-content {
+      position: relative;
+      max-width: 760px;
+      text-align: center;
+    }
+    .hero-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--gold-dim);
+      border: 1px solid var(--border);
+      border-radius: 100px;
+      padding: 6px 16px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--gold);
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      margin-bottom: 28px;
+    }
+    .hero-badge::before { content: '✦'; font-size: 10px; }
+    .hero-title {
+      font-family: var(--font-display);
+      font-size: clamp(42px, 7vw, 88px);
+      font-weight: 900;
+      line-height: 1.08;
+      letter-spacing: -0.02em;
+      margin-bottom: 24px;
+    }
+    .hero-title em {
+      font-style: italic;
+      color: var(--gold);
+    }
+    .hero-subtitle {
+      font-size: clamp(16px, 2vw, 19px);
+      color: var(--text-muted);
+      font-weight: 400;
+      max-width: 520px;
+      margin: 0 auto 40px;
+      line-height: 1.65;
+    }
+    .hero-actions {
+      display: flex;
+      gap: 14px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--gold);
+      color: var(--black);
+      padding: 14px 28px;
+      border-radius: 10px;
+      font-size: 15px;
+      font-weight: 600;
+      text-decoration: none;
+      letter-spacing: 0.01em;
+      transition: background var(--transition), transform 0.2s, box-shadow 0.2s;
+    }
+    .btn-primary:hover {
+      background: var(--gold-light);
+      transform: translateY(-2px);
+      box-shadow: 0 8px 28px rgba(201,168,76,0.35);
+    }
+    .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: transparent;
+      color: var(--text);
+      padding: 14px 28px;
+      border-radius: 10px;
+      font-size: 15px;
+      font-weight: 500;
+      text-decoration: none;
+      border: 1px solid var(--border);
+      letter-spacing: 0.01em;
+      transition: background var(--transition), border-color var(--transition), transform 0.2s;
+    }
+    .btn-secondary:hover {
+      background: var(--gold-dim);
+      border-color: var(--gold);
+      transform: translateY(-2px);
+    }
+    .hero-stats {
+      display: flex;
+      gap: 40px;
+      justify-content: center;
+      margin-top: 64px;
+      padding-top: 48px;
+      border-top: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+    .stat { text-align: center; }
+    .stat-number {
+      font-family: var(--font-display);
+      font-size: 36px;
+      font-weight: 700;
+      color: var(--gold);
+      line-height: 1;
+    }
+    .stat-label {
+      font-size: 13px;
+      color: var(--text-muted);
+      margin-top: 6px;
+      letter-spacing: 0.03em;
+    }
+
+    /* ── SECTIONS ──────────────────────────────────────── */
+    section { padding: 96px 6%; }
+    .container { max-width: 1160px; margin: 0 auto; }
+    .section-tag {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--gold);
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      margin-bottom: 14px;
+    }
+    .section-title {
+      font-family: var(--font-display);
+      font-size: clamp(30px, 4vw, 48px);
+      font-weight: 700;
+      line-height: 1.18;
+      letter-spacing: -0.02em;
+      margin-bottom: 16px;
+    }
+    .section-title em { font-style: italic; color: var(--gold); }
+    .section-desc {
+      font-size: 16px;
+      color: var(--text-muted);
+      max-width: 560px;
+      line-height: 1.65;
+    }
+    .section-header { margin-bottom: 52px; }
+
+    /* ── SERVICES ──────────────────────────────────────── */
+    .services { background: var(--surface); }
+    .services-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 20px;
+    }
+    @media (max-width: 900px) { .services-grid { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 560px) { .services-grid { grid-template-columns: 1fr; } }
+    .service-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 28px;
+      cursor: default;
+      transition: background var(--transition), border-color var(--transition), transform 0.2s;
+      position: relative;
+      overflow: hidden;
+    }
+    .service-card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, var(--gold), transparent);
+      opacity: 0;
+      transition: opacity var(--transition);
+    }
+    .service-card:hover {
+      background: var(--card-hover);
+      border-color: rgba(201,168,76,0.3);
+      transform: translateY(-3px);
+    }
+    .service-card:hover::before { opacity: 1; }
+    .service-emoji {
+      font-size: 32px;
+      margin-bottom: 16px;
+      display: block;
+    }
+    .service-name {
+      font-family: var(--font-display);
+      font-size: 20px;
+      font-weight: 600;
+      margin-bottom: 8px;
+    }
+    .service-duration {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 12px;
+      color: var(--gold);
+      font-weight: 500;
+      background: var(--gold-dim);
+      border-radius: 100px;
+      padding: 3px 10px;
+      margin-bottom: 12px;
+      letter-spacing: 0.02em;
+    }
+    .service-desc {
+      font-size: 14px;
+      color: var(--text-muted);
+      line-height: 1.6;
+    }
+
+    /* ── TEAM ──────────────────────────────────────────── */
+    .team-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 24px;
+    }
+    @media (max-width: 768px) { .team-grid { grid-template-columns: 1fr; max-width: 400px; } }
+    .team-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 36px 28px;
+      text-align: center;
+      transition: border-color var(--transition), transform 0.2s;
+    }
+    .team-card:hover { border-color: rgba(201,168,76,0.3); transform: translateY(-4px); }
+    .team-avatar {
+      width: 80px;
+      height: 80px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--gold), #8B6B1A);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-display);
+      font-size: 28px;
+      font-weight: 700;
+      color: var(--black);
+      margin: 0 auto 20px;
+      box-shadow: 0 0 0 3px var(--bg), 0 0 0 4px var(--border);
+    }
+    .team-name {
+      font-family: var(--font-display);
+      font-size: 22px;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+    .team-role {
+      font-size: 12px;
+      color: var(--gold);
+      font-weight: 600;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      margin-bottom: 14px;
+    }
+    .team-desc {
+      font-size: 14px;
+      color: var(--text-muted);
+      line-height: 1.65;
+    }
+
+    /* ── HOURS & CONTACT ───────────────────────────────── */
+    .info { background: var(--surface); }
+    .info-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 32px;
+      align-items: start;
+    }
+    @media (max-width: 720px) { .info-grid { grid-template-columns: 1fr; } }
+    .info-block {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 36px;
+    }
+    .info-block-title {
+      font-family: var(--font-display);
+      font-size: 22px;
+      font-weight: 700;
+      margin-bottom: 24px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .hours-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 0;
+      border-bottom: 1px solid rgba(255,255,255,0.06);
+      font-size: 15px;
+    }
+    .hours-row:last-child { border-bottom: none; }
+    .hours-day { color: var(--text-muted); font-weight: 400; }
+    .hours-time { font-weight: 500; }
+    .hours-closed { color: var(--text-dim); font-style: italic; }
+    .contact-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 14px;
+      padding: 14px 0;
+      border-bottom: 1px solid rgba(255,255,255,0.06);
+      font-size: 15px;
+    }
+    .contact-item:last-child { border-bottom: none; }
+    .contact-icon {
+      font-size: 18px;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+    .contact-label { color: var(--text-muted); font-size: 12px; margin-bottom: 2px; }
+    .contact-value { font-weight: 500; color: var(--text); }
+    .contact-value a {
+      color: inherit;
+      text-decoration: none;
+      transition: color 0.2s;
+    }
+    .contact-value a:hover { color: var(--gold); }
+
+    /* ── CTA BANNER ────────────────────────────────────── */
+    .cta-banner {
+      padding: 96px 6%;
+      background: linear-gradient(135deg, #111 0%, #0D0D0D 100%);
+      position: relative;
+      overflow: hidden;
+    }
+    .cta-banner::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(ellipse 80% 70% at 50% 50%, rgba(201,168,76,0.07) 0%, transparent 70%);
+    }
+    .cta-inner {
+      position: relative;
+      text-align: center;
+      max-width: 640px;
+      margin: 0 auto;
+    }
+    .cta-title {
+      font-family: var(--font-display);
+      font-size: clamp(28px, 4vw, 48px);
+      font-weight: 700;
+      line-height: 1.18;
+      margin-bottom: 18px;
+      letter-spacing: -0.02em;
+    }
+    .cta-title em { font-style: italic; color: var(--gold); }
+    .cta-desc {
+      font-size: 16px;
+      color: var(--text-muted);
+      margin-bottom: 36px;
+      line-height: 1.65;
+    }
+
+    /* ── DIVIDER ───────────────────────────────────────── */
+    .gold-divider {
+      width: 56px;
+      height: 2px;
+      background: linear-gradient(90deg, var(--gold), transparent);
+      border-radius: 2px;
+      margin-top: 16px;
+    }
+
+    /* ── FOOTER ────────────────────────────────────────── */
+    footer {
+      background: var(--black);
+      border-top: 1px solid var(--border);
+      padding: 48px 6% 32px;
+    }
+    .footer-inner {
+      max-width: 1160px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 24px;
+    }
+    .footer-logo {
+      font-family: var(--font-display);
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--gold);
+    }
+    .footer-links {
+      display: flex;
+      gap: 24px;
+      list-style: none;
+      flex-wrap: wrap;
+    }
+    .footer-links a {
+      color: var(--text-muted);
+      text-decoration: none;
+      font-size: 13px;
+      transition: color 0.2s;
+    }
+    .footer-links a:hover { color: var(--text); }
+    .footer-copy {
+      width: 100%;
+      text-align: center;
+      color: var(--text-dim);
+      font-size: 12px;
+      margin-top: 32px;
+      padding-top: 24px;
+      border-top: 1px solid rgba(255,255,255,0.05);
+    }
+  </style>
+</head>
+
+<body>
+
+  <!-- ── NAVBAR ─────────────────────────────────────── -->
+  <nav class="nav" id="navbar">
+    <a href="/landing/" class="nav-logo">THE HAIR STUDIO</a>
+    <ul class="nav-links">
+      <li><a href="#servizi">Servizi</a></li>
+      <li><a href="#team">Il Team</a></li>
+      <li><a href="#orari">Orari</a></li>
+      <li><a href="#contatti">Contatti</a></li>
+    </ul>
+    <a href="/" class="nav-cta">Prenota Ora</a>
+    <button class="nav-mobile-toggle" id="mobileToggle" aria-label="Menu">☰</button>
+  </nav>
+
+  <div class="nav-mobile-menu" id="mobileMenu">
+    <a href="#servizi" class="nav-mobile-link">Servizi</a>
+    <a href="#team" class="nav-mobile-link">Il Team</a>
+    <a href="#orari" class="nav-mobile-link">Orari</a>
+    <a href="#contatti" class="nav-mobile-link">Contatti</a>
+    <a href="/" class="nav-cta">Prenota Ora</a>
+  </div>
+
+  <!-- ── HERO ───────────────────────────────────────── -->
+  <section class="hero">
+    <div class="hero-bg"></div>
+    <div class="hero-grid"></div>
+    <div class="hero-content">
+      <div class="hero-badge reveal">Barbiere · Noci (BA)</div>
+      <h1 class="hero-title reveal reveal-delay-1">
+        L'Arte del<br><em>Look Perfetto</em>
+      </h1>
+      <p class="hero-subtitle reveal reveal-delay-2">
+        Taglio, barba e trattamenti premium. Da The Hair Studio trovi maestria
+        artigianale e un'atmosfera unica nel cuore di Noci.
+      </p>
+      <div class="hero-actions reveal reveal-delay-3">
+        <a href="/" class="btn-primary">📅 Prenota Ora</a>
+        <a href="#servizi" class="btn-secondary">Scopri i Servizi</a>
+      </div>
+      <div class="hero-stats reveal reveal-delay-4">
+        <div class="stat">
+          <div class="stat-number">3</div>
+          <div class="stat-label">Barbieri esperti</div>
+        </div>
+        <div class="stat">
+          <div class="stat-number">6</div>
+          <div class="stat-label">Servizi disponibili</div>
+        </div>
+        <div class="stat">
+          <div class="stat-number">30'</div>
+          <div class="stat-label">Prenotazione online</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── SERVICES ───────────────────────────────────── -->
+  <section class="services" id="servizi">
+    <div class="container">
+      <div class="section-header">
+        <div class="section-tag reveal">I Nostri Servizi</div>
+        <h2 class="section-title reveal reveal-delay-1">Cura e <em>Precisione</em></h2>
+        <div class="gold-divider reveal reveal-delay-1"></div>
+        <p class="section-desc reveal reveal-delay-2" style="margin-top:16px;">
+          Ogni servizio è pensato per valorizzare il tuo stile con attenzione ai dettagli
+          e materiali di prima qualità.
+        </p>
+      </div>
+      <div class="services-grid">
+        <div class="service-card reveal">
+          <span class="service-emoji">✂️</span>
+          <div class="service-name">Taglio</div>
+          <div class="service-duration">⏱ 30 min</div>
+          <p class="service-desc">Taglio classico o moderno, cucito sulle tue esigenze. Lavaggio e asciugatura inclusi.</p>
+        </div>
+        <div class="service-card reveal reveal-delay-1">
+          <span class="service-emoji">💈</span>
+          <div class="service-name">Barba</div>
+          <div class="service-duration">⏱ 15 min</div>
+          <p class="service-desc">Rifinitura precisa per una barba sempre in ordine. Con schiuma calda e rasoio a mano.</p>
+        </div>
+        <div class="service-card reveal reveal-delay-2">
+          <span class="service-emoji">💈</span>
+          <div class="service-name">Barba Modellata</div>
+          <div class="service-duration">⏱ 30 min</div>
+          <p class="service-desc">Modellatura completa con definizione dei contorni e trattamento idratante.</p>
+        </div>
+        <div class="service-card reveal reveal-delay-1">
+          <span class="service-emoji">✂️💈</span>
+          <div class="service-name">Taglio + Barba</div>
+          <div class="service-duration">⏱ 45 min</div>
+          <p class="service-desc">Il duo perfetto: taglio su misura e cura della barba in un'unica sessione.</p>
+        </div>
+        <div class="service-card reveal reveal-delay-2">
+          <span class="service-emoji">✂️🚿</span>
+          <div class="service-name">Taglio + Shampoo</div>
+          <div class="service-duration">⏱ 45 min</div>
+          <p class="service-desc">Taglio preceduto da lavaggio professionale con prodotti specifici per il tuo tipo di capello.</p>
+        </div>
+        <div class="service-card reveal reveal-delay-3">
+          <span class="service-emoji">👑</span>
+          <div class="service-name">Trattamento Premium</div>
+          <div class="service-duration">⏱ 60 min</div>
+          <p class="service-desc">Taglio, barba modellata e shampoo professionale. L'esperienza completa The Hair Studio.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── TEAM ───────────────────────────────────────── -->
+  <section id="team">
+    <div class="container">
+      <div class="section-header">
+        <div class="section-tag reveal">Il Nostro Team</div>
+        <h2 class="section-title reveal reveal-delay-1">Tre Maestri, <em>Un'Unica Visione</em></h2>
+        <div class="gold-divider reveal reveal-delay-1"></div>
+        <p class="section-desc reveal reveal-delay-2" style="margin-top:16px;">
+          Passione, esperienza e dedizione al dettaglio. Il team di The Hair Studio è pronto ad accoglierti.
+        </p>
+      </div>
+      <div class="team-grid">
+        <div class="team-card reveal">
+          <div class="team-avatar">A</div>
+          <div class="team-name">Arcangelo</div>
+          <div class="team-role">✦ Maestro Barbiere</div>
+          <p class="team-desc">Il fondatore. Con anni di esperienza nel settore, Arcangelo porta uno stile inconfondibile e una cura del dettaglio senza pari.</p>
+        </div>
+        <div class="team-card reveal reveal-delay-1">
+          <div class="team-avatar">P</div>
+          <div class="team-name">Pietro</div>
+          <div class="team-role">Barbiere</div>
+          <p class="team-desc">Precisione e velocità senza sacrificare la qualità. Pietro è il punto di riferimento per chi cerca un look sempre impeccabile.</p>
+        </div>
+        <div class="team-card reveal reveal-delay-2">
+          <div class="team-avatar">D</div>
+          <div class="team-name">Domenico</div>
+          <div class="team-role">Barbiere</div>
+          <p class="team-desc">Creatività e tecnica si incontrano. Domenico è specializzato nei tagli moderni e nelle rifiniture più elaborate.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── HOURS & CONTACT ─────────────────────────────── -->
+  <section class="info" id="orari">
+    <div class="container">
+      <div class="section-header">
+        <div class="section-tag reveal">Dove Siamo</div>
+        <h2 class="section-title reveal reveal-delay-1">Orari e <em>Contatti</em></h2>
+        <div class="gold-divider reveal reveal-delay-1"></div>
+      </div>
+      <div class="info-grid" id="contatti">
+        <div class="info-block reveal">
+          <div class="info-block-title">🕐 Orari di Apertura</div>
+          <div class="hours-row">
+            <span class="hours-day">Lunedì</span>
+            <span class="hours-closed">Chiuso</span>
+          </div>
+          <div class="hours-row">
+            <span class="hours-day">Mar – Ven</span>
+            <span class="hours-time">08:30 – 13:00 · 15:00 – 21:00</span>
+          </div>
+          <div class="hours-row">
+            <span class="hours-day">Sabato</span>
+            <span class="hours-time">08:30 – 20:30</span>
+          </div>
+          <div class="hours-row">
+            <span class="hours-day">Domenica</span>
+            <span class="hours-closed">Chiuso</span>
+          </div>
+        </div>
+        <div class="info-block reveal reveal-delay-1">
+          <div class="info-block-title">📍 Contattaci</div>
+          <div class="contact-item">
+            <span class="contact-icon">📍</span>
+            <div>
+              <div class="contact-label">Indirizzo</div>
+              <div class="contact-value">
+                <a href="https://maps.google.com/?q=Via+Alessandro+Manzoni+38+Noci+BA" target="_blank" rel="noopener">
+                  Via Alessandro Manzoni, 38<br>Noci (BA) 70015
+                </a>
+              </div>
+            </div>
+          </div>
+          <div class="contact-item">
+            <span class="contact-icon">📞</span>
+            <div>
+              <div class="contact-label">Telefono</div>
+              <div class="contact-value">
+                <a href="tel:+393285944459">+39 328 594 4459</a>
+              </div>
+            </div>
+          </div>
+          <div class="contact-item">
+            <span class="contact-icon">📧</span>
+            <div>
+              <div class="contact-label">Email</div>
+              <div class="contact-value">
+                <a href="mailto:thehairstudio.noci@outlook.it">thehairstudio.noci@outlook.it</a>
+              </div>
+            </div>
+          </div>
+          <div class="contact-item">
+            <span class="contact-icon">📸</span>
+            <div>
+              <div class="contact-label">Instagram</div>
+              <div class="contact-value">
+                <a href="https://instagram.com/thehairstudio_noci" target="_blank" rel="noopener">@thehairstudio_noci</a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── CTA BANNER ─────────────────────────────────── -->
+  <section class="cta-banner">
+    <div class="cta-inner">
+      <div class="section-tag reveal">Pronto per il cambio?</div>
+      <h2 class="cta-title reveal reveal-delay-1">Prenota il tuo<br><em>Appuntamento</em></h2>
+      <p class="cta-desc reveal reveal-delay-2">
+        Scegli il barbiere, il servizio e l'orario che preferisci. In meno di 60 secondi sei nel calendario.
+      </p>
+      <div class="hero-actions reveal reveal-delay-3">
+        <a href="/" class="btn-primary">📅 Prenota Ora</a>
+        <a href="tel:+393285944459" class="btn-secondary">📞 Chiama</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── FOOTER ──────────────────────────────────────── -->
+  <footer>
+    <div class="footer-inner">
+      <div class="footer-logo">THE HAIR STUDIO</div>
+      <ul class="footer-links">
+        <li><a href="#servizi">Servizi</a></li>
+        <li><a href="#team">Team</a></li>
+        <li><a href="#orari">Orari</a></li>
+        <li><a href="/">App</a></li>
+        <li><a href="https://instagram.com/thehairstudio_noci" target="_blank" rel="noopener">Instagram</a></li>
+      </ul>
+      <div class="footer-copy">
+        © 2025 The Hair Studio · Via Alessandro Manzoni, 38 · Noci (BA)
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    // Navbar scroll effect
+    const navbar = document.getElementById('navbar');
+    window.addEventListener('scroll', () => {
+      navbar.classList.toggle('scrolled', window.scrollY > 40);
+    }, { passive: true });
+
+    // Mobile menu toggle
+    const mobileToggle = document.getElementById('mobileToggle');
+    const mobileMenu = document.getElementById('mobileMenu');
+    mobileToggle.addEventListener('click', () => {
+      const open = mobileMenu.classList.toggle('open');
+      mobileToggle.textContent = open ? '✕' : '☰';
+    });
+    document.querySelectorAll('.nav-mobile-link, .nav-mobile-menu .nav-cta').forEach(link => {
+      link.addEventListener('click', () => {
+        mobileMenu.classList.remove('open');
+        mobileToggle.textContent = '☰';
+      });
+    });
+
+    // Scroll reveal
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach(e => { if (e.isIntersecting) { e.target.classList.add('visible'); } });
+    }, { threshold: 0.12, rootMargin: '0px 0px -40px 0px' });
+    document.querySelectorAll('.reveal').forEach(el => observer.observe(el));
+  </script>
+
+</body>
+</html>
