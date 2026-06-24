@@ -14,31 +14,31 @@
   <link rel="icon" href="/logo192.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;0,700;0,900;1,400;1,600&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;0,700;0,900;1,400;1,700&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
 
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
     :root {
       --gold: #C9A84C;
-      --gold-light: #E2C26A;
-      --gold-dim: rgba(201,168,76,0.12);
-      --gold-glow: rgba(201,168,76,0.25);
+      --gold-light: #E8D08A;
+      --gold-mid: #D4B460;
+      --gold-dim: rgba(201,168,76,0.10);
+      --gold-glow: rgba(201,168,76,0.22);
+      --gold-strong: rgba(201,168,76,0.40);
       --black: #000000;
-      --bg: #0A0A0A;
-      --surface: #111111;
-      --card: #161616;
-      --card-hover: #1C1C1C;
-      --border: rgba(201,168,76,0.14);
-      --text: #FFFFFF;
-      --text-muted: rgba(255,255,255,0.52);
-      --text-dim: rgba(255,255,255,0.32);
-      --radius-sm: 10px;
-      --radius: 16px;
-      --radius-lg: 24px;
+      --bg: #080808;
+      --surface: #0E0E0E;
+      --card: #131313;
+      --card-2: #181818;
+      --border: rgba(201,168,76,0.13);
+      --border-hover: rgba(201,168,76,0.32);
+      --text: #F8F6F2;
+      --text-muted: rgba(248,246,242,0.50);
+      --text-dim: rgba(248,246,242,0.28);
       --font-display: 'Playfair Display', Georgia, serif;
-      --font-body: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-      --transition: 0.35s cubic-bezier(0.4,0,0.2,1);
+      --font-body: 'Inter', -apple-system, sans-serif;
+      --ease: cubic-bezier(0.4,0,0.2,1);
     }
 
     html { scroll-behavior: smooth; }
@@ -47,755 +47,718 @@
       background: var(--bg);
       color: var(--text);
       font-family: var(--font-body);
-      font-size: 16px;
-      line-height: 1.6;
       -webkit-font-smoothing: antialiased;
       overflow-x: hidden;
     }
 
-    /* ── SCROLL ANIMATIONS ─────────────────────────────── */
+    /* ── KEYFRAME ANIMATIONS ─────────────────────────── */
+    @keyframes fadeUp   { from { opacity:0; transform:translateY(40px); } to { opacity:1; transform:translateY(0); } }
+    @keyframes fadeIn   { from { opacity:0; } to { opacity:1; } }
+    @keyframes float    { 0%,100% { transform:translateY(0) rotate(0deg); } 50% { transform:translateY(-18px) rotate(2deg); } }
+    @keyframes float2   { 0%,100% { transform:translateY(0) rotate(0deg); } 50% { transform:translateY(-12px) rotate(-3deg); } }
+    @keyframes orb      { 0%,100% { transform:scale(1) translate(0,0); } 33% { transform:scale(1.08) translate(20px,-20px); } 66% { transform:scale(0.96) translate(-15px,15px); } }
+    @keyframes shimmer  { 0% { background-position:200% center; } 100% { background-position:-200% center; } }
+    @keyframes pulse    { 0%,100% { opacity:0.6; transform:scale(1); } 50% { opacity:1; transform:scale(1.05); } }
+    @keyframes lineGrow { from { width:0; } to { width:56px; } }
+
+    /* ── SCROLL REVEAL ───────────────────────────────── */
     .reveal {
       opacity: 0;
-      transform: translateY(32px);
-      transition: opacity 0.7s cubic-bezier(0.4,0,0.2,1),
-                  transform 0.7s cubic-bezier(0.4,0,0.2,1);
+      transform: translateY(36px);
+      transition: opacity 0.75s var(--ease), transform 0.75s var(--ease);
     }
-    .reveal.visible { opacity: 1; transform: translateY(0); }
-    .reveal-delay-1 { transition-delay: 0.1s; }
-    .reveal-delay-2 { transition-delay: 0.2s; }
-    .reveal-delay-3 { transition-delay: 0.3s; }
-    .reveal-delay-4 { transition-delay: 0.4s; }
+    .reveal.visible { opacity:1; transform:translateY(0); }
+    .reveal-delay-1 { transition-delay: 0.10s; }
+    .reveal-delay-2 { transition-delay: 0.20s; }
+    .reveal-delay-3 { transition-delay: 0.30s; }
+    .reveal-delay-4 { transition-delay: 0.42s; }
+    .reveal-delay-5 { transition-delay: 0.54s; }
 
-    /* ── NAVBAR ────────────────────────────────────────── */
+    /* ── NAVBAR ──────────────────────────────────────── */
     .nav {
-      position: fixed;
-      top: 0; left: 0; right: 0;
-      z-index: 100;
-      padding: 0 6%;
-      height: 68px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      background: rgba(10,10,10,0);
+      position: fixed; top:0; left:0; right:0; z-index:200;
+      height: 66px;
+      padding: 0 5%;
+      display: flex; align-items: center; justify-content: space-between;
+      transition: background 0.4s var(--ease), border-color 0.4s var(--ease), backdrop-filter 0.4s;
       border-bottom: 1px solid transparent;
-      transition: background var(--transition), border-color var(--transition), backdrop-filter var(--transition);
     }
     .nav.scrolled {
-      background: rgba(10,10,10,0.88);
+      background: rgba(8,8,8,0.86);
       border-color: var(--border);
-      backdrop-filter: blur(20px);
-      -webkit-backdrop-filter: blur(20px);
+      backdrop-filter: blur(24px);
+      -webkit-backdrop-filter: blur(24px);
     }
     .nav-logo {
       font-family: var(--font-display);
-      font-size: 18px;
+      font-size: 17px;
       font-weight: 700;
+      letter-spacing: 0.08em;
       color: var(--gold);
-      letter-spacing: 0.04em;
       text-decoration: none;
     }
     .nav-links {
-      display: flex;
-      gap: 32px;
-      list-style: none;
+      display: flex; gap:28px; list-style:none;
     }
     .nav-links a {
-      color: var(--text-muted);
-      text-decoration: none;
-      font-size: 14px;
-      font-weight: 500;
-      letter-spacing: 0.03em;
-      transition: color var(--transition);
+      font-size: 13px; font-weight:500; color: var(--text-muted);
+      text-decoration: none; letter-spacing:0.03em;
+      transition: color 0.25s;
     }
     .nav-links a:hover { color: var(--text); }
-    .nav-cta {
+    .nav-pill {
+      display: inline-flex; align-items:center; gap:6px;
       background: var(--gold);
-      color: var(--black);
-      padding: 9px 20px;
-      border-radius: 8px;
-      font-size: 13px;
-      font-weight: 600;
-      text-decoration: none;
-      letter-spacing: 0.02em;
-      transition: background var(--transition), transform 0.2s;
+      color: #000;
+      padding: 8px 18px;
+      border-radius: 100px;
+      font-size: 13px; font-weight:700;
+      text-decoration: none; letter-spacing:0.02em;
+      transition: background 0.25s, transform 0.2s, box-shadow 0.25s;
     }
-    .nav-cta:hover { background: var(--gold-light); transform: translateY(-1px); }
-    .nav-mobile-toggle {
-      display: none;
-      background: none;
-      border: none;
-      cursor: pointer;
-      color: var(--text);
-      font-size: 22px;
-      padding: 6px;
+    .nav-pill:hover {
+      background: var(--gold-light);
+      transform: translateY(-1px);
+      box-shadow: 0 6px 24px var(--gold-strong);
     }
-    .nav-mobile-menu {
-      display: none;
-      position: fixed;
-      top: 68px; left: 0; right: 0;
-      background: rgba(10,10,10,0.97);
-      backdrop-filter: blur(20px);
-      -webkit-backdrop-filter: blur(20px);
+    .hamburger {
+      display:none; background:none; border:none; cursor:pointer;
+      color:var(--text); font-size:22px; padding:4px;
+    }
+    .mobile-drawer {
+      display:none; position:fixed;
+      top:66px; left:0; right:0;
+      background: rgba(8,8,8,0.97);
+      backdrop-filter: blur(24px);
+      -webkit-backdrop-filter: blur(24px);
       border-bottom: 1px solid var(--border);
-      padding: 24px 6% 28px;
-      flex-direction: column;
-      gap: 20px;
-      z-index: 99;
+      padding: 24px 5% 28px;
+      flex-direction:column; gap:18px; z-index:199;
     }
-    .nav-mobile-menu.open { display: flex; }
-    .nav-mobile-menu a {
-      color: var(--text-muted);
-      text-decoration: none;
-      font-size: 16px;
-      font-weight: 500;
-      transition: color 0.2s;
+    .mobile-drawer.open { display:flex; }
+    .mobile-drawer a {
+      font-size:16px; color:var(--text-muted); text-decoration:none; font-weight:500;
+      transition:color 0.2s;
     }
-    .nav-mobile-menu a:hover { color: var(--text); }
-    .nav-mobile-menu .nav-cta { text-align: center; }
-
-    @media (max-width: 768px) {
-      .nav-links, .nav-cta { display: none; }
-      .nav-mobile-toggle { display: flex; }
+    .mobile-drawer a:hover { color:var(--text); }
+    .mobile-drawer .nav-pill { text-align:center; justify-content:center; border-radius:10px; padding:12px 18px; }
+    @media (max-width:768px) {
+      .nav-links, .nav-pill { display:none; }
+      .hamburger { display:flex; }
     }
 
-    /* ── HERO ──────────────────────────────────────────── */
+    /* ── HERO ────────────────────────────────────────── */
     .hero {
       min-height: 100dvh;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      position: relative;
-      overflow: hidden;
-      padding: 120px 6% 80px;
+      display: flex; align-items:center; justify-content:center;
+      padding: 100px 5% 80px;
+      position: relative; overflow:hidden;
     }
-    .hero-bg {
-      position: absolute;
-      inset: 0;
-      background:
-        radial-gradient(ellipse 70% 60% at 60% 40%, rgba(201,168,76,0.09) 0%, transparent 70%),
-        radial-gradient(ellipse 50% 50% at 20% 80%, rgba(201,168,76,0.05) 0%, transparent 60%);
+
+    /* Orb background blobs */
+    .orb {
+      position:absolute; border-radius:50%;
+      filter: blur(80px); pointer-events:none;
     }
+    .orb-1 {
+      width:500px; height:500px;
+      background: radial-gradient(circle, rgba(201,168,76,0.14) 0%, transparent 70%);
+      top:-100px; right:-80px;
+      animation: orb 14s ease-in-out infinite;
+    }
+    .orb-2 {
+      width:360px; height:360px;
+      background: radial-gradient(circle, rgba(201,168,76,0.08) 0%, transparent 70%);
+      bottom:0; left:-60px;
+      animation: orb 18s ease-in-out infinite reverse;
+    }
+    .orb-3 {
+      width:240px; height:240px;
+      background: radial-gradient(circle, rgba(201,168,76,0.06) 0%, transparent 70%);
+      top:40%; left:30%;
+      animation: orb 22s ease-in-out infinite 4s;
+    }
+
+    /* Grid overlay */
     .hero-grid {
-      position: absolute;
-      inset: 0;
+      position:absolute; inset:0;
       background-image:
-        linear-gradient(rgba(201,168,76,0.04) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(201,168,76,0.04) 1px, transparent 1px);
-      background-size: 60px 60px;
-      mask-image: radial-gradient(ellipse 80% 80% at 50% 50%, black 0%, transparent 75%);
-      -webkit-mask-image: radial-gradient(ellipse 80% 80% at 50% 50%, black 0%, transparent 75%);
+        linear-gradient(rgba(201,168,76,0.035) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(201,168,76,0.035) 1px, transparent 1px);
+      background-size: 52px 52px;
+      mask-image: radial-gradient(ellipse 85% 85% at 50% 50%, black 0%, transparent 80%);
+      -webkit-mask-image: radial-gradient(ellipse 85% 85% at 50% 50%, black 0%, transparent 80%);
     }
-    .hero-content {
-      position: relative;
-      max-width: 760px;
-      text-align: center;
+
+    /* Floating decorative elements */
+    .float-el {
+      position:absolute; pointer-events:none;
+      font-size: 28px; opacity:0.14;
+      animation: float 7s ease-in-out infinite;
     }
-    .hero-badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      background: var(--gold-dim);
+    .float-el:nth-child(2) { animation-name:float2; animation-duration:9s; }
+    .f1 { top:22%; left:8%; font-size:36px; animation-delay:0s; }
+    .f2 { top:60%; right:10%; font-size:26px; animation-delay:2s; }
+    .f3 { bottom:18%; left:18%; font-size:20px; animation-delay:4s; }
+    .f4 { top:35%; right:22%; font-size:22px; animation-delay:1.5s; }
+
+    .hero-inner {
+      position:relative; z-index:2;
+      text-align:center; max-width:820px;
+    }
+    .hero-tag {
+      display:inline-flex; align-items:center; gap:8px;
       border: 1px solid var(--border);
-      border-radius: 100px;
-      padding: 6px 16px;
-      font-size: 12px;
-      font-weight: 500;
-      color: var(--gold);
-      letter-spacing: 0.1em;
-      text-transform: uppercase;
-      margin-bottom: 28px;
+      background: var(--gold-dim);
+      border-radius:100px; padding:5px 16px;
+      font-size:11px; font-weight:600; color:var(--gold);
+      letter-spacing:0.14em; text-transform:uppercase;
+      margin-bottom:32px;
+      animation: fadeUp 0.9s var(--ease) both;
     }
-    .hero-badge::before { content: '✦'; font-size: 10px; }
+    .hero-tag-dot {
+      width:5px; height:5px; border-radius:50%;
+      background:var(--gold); animation:pulse 2s infinite;
+    }
     .hero-title {
       font-family: var(--font-display);
-      font-size: clamp(42px, 7vw, 88px);
+      font-size: clamp(48px, 8.5vw, 104px);
       font-weight: 900;
-      line-height: 1.08;
-      letter-spacing: -0.02em;
-      margin-bottom: 24px;
+      line-height: 1.03;
+      letter-spacing: -0.03em;
+      margin-bottom: 28px;
+      animation: fadeUp 0.9s var(--ease) 0.15s both;
     }
-    .hero-title em {
+    .hero-title .line-2 {
+      display: block;
       font-style: italic;
-      color: var(--gold);
+      background: linear-gradient(135deg, var(--gold) 0%, var(--gold-light) 50%, var(--gold) 100%);
+      background-size: 200% auto;
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+      animation: fadeUp 0.9s var(--ease) 0.15s both, shimmer 4s linear 1.5s infinite;
     }
-    .hero-subtitle {
-      font-size: clamp(16px, 2vw, 19px);
-      color: var(--text-muted);
-      font-weight: 400;
-      max-width: 520px;
-      margin: 0 auto 40px;
-      line-height: 1.65;
-    }
-    .hero-actions {
-      display: flex;
-      gap: 14px;
-      justify-content: center;
-      flex-wrap: wrap;
-    }
-    .btn-primary {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      background: var(--gold);
-      color: var(--black);
-      padding: 14px 28px;
-      border-radius: 10px;
-      font-size: 15px;
-      font-weight: 600;
-      text-decoration: none;
-      letter-spacing: 0.01em;
-      transition: background var(--transition), transform 0.2s, box-shadow 0.2s;
-    }
-    .btn-primary:hover {
-      background: var(--gold-light);
-      transform: translateY(-2px);
-      box-shadow: 0 8px 28px rgba(201,168,76,0.35);
-    }
-    .btn-secondary {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      background: transparent;
-      color: var(--text);
-      padding: 14px 28px;
-      border-radius: 10px;
-      font-size: 15px;
-      font-weight: 500;
-      text-decoration: none;
-      border: 1px solid var(--border);
-      letter-spacing: 0.01em;
-      transition: background var(--transition), border-color var(--transition), transform 0.2s;
-    }
-    .btn-secondary:hover {
-      background: var(--gold-dim);
-      border-color: var(--gold);
-      transform: translateY(-2px);
-    }
-    .hero-stats {
-      display: flex;
-      gap: 40px;
-      justify-content: center;
-      margin-top: 64px;
-      padding-top: 48px;
-      border-top: 1px solid var(--border);
-      flex-wrap: wrap;
-    }
-    .stat { text-align: center; }
-    .stat-number {
-      font-family: var(--font-display);
-      font-size: 36px;
-      font-weight: 700;
-      color: var(--gold);
-      line-height: 1;
-    }
-    .stat-label {
-      font-size: 13px;
-      color: var(--text-muted);
-      margin-top: 6px;
-      letter-spacing: 0.03em;
-    }
-
-    /* ── SECTIONS ──────────────────────────────────────── */
-    section { padding: 96px 6%; }
-    .container { max-width: 1160px; margin: 0 auto; }
-    .section-tag {
-      display: inline-block;
-      font-size: 11px;
-      font-weight: 600;
-      color: var(--gold);
-      letter-spacing: 0.15em;
-      text-transform: uppercase;
-      margin-bottom: 14px;
-    }
-    .section-title {
-      font-family: var(--font-display);
-      font-size: clamp(30px, 4vw, 48px);
-      font-weight: 700;
-      line-height: 1.18;
-      letter-spacing: -0.02em;
-      margin-bottom: 16px;
-    }
-    .section-title em { font-style: italic; color: var(--gold); }
-    .section-desc {
-      font-size: 16px;
+    .hero-sub {
+      font-size: clamp(16px, 2.2vw, 20px);
       color: var(--text-muted);
       max-width: 560px;
+      margin: 0 auto 44px;
       line-height: 1.65;
+      font-weight: 400;
+      animation: fadeUp 0.9s var(--ease) 0.28s both;
     }
-    .section-header { margin-bottom: 52px; }
-
-    /* ── SERVICES ──────────────────────────────────────── */
-    .services { background: var(--surface); }
-    .services-grid {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 20px;
+    .hero-ctas {
+      display: flex; gap:14px; justify-content:center; flex-wrap:wrap;
+      animation: fadeUp 0.9s var(--ease) 0.40s both;
     }
-    @media (max-width: 900px) { .services-grid { grid-template-columns: repeat(2, 1fr); } }
-    @media (max-width: 560px) { .services-grid { grid-template-columns: 1fr; } }
-    .service-card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 28px;
-      cursor: default;
-      transition: background var(--transition), border-color var(--transition), transform 0.2s;
-      position: relative;
-      overflow: hidden;
+    .btn-gold {
+      display:inline-flex; align-items:center; gap:8px;
+      background: var(--gold);
+      color:#000; font-size:15px; font-weight:700;
+      padding: 15px 30px; border-radius:12px;
+      text-decoration:none; letter-spacing:0.01em;
+      transition: background 0.25s, transform 0.2s, box-shadow 0.25s;
     }
-    .service-card::before {
-      content: '';
-      position: absolute;
-      top: 0; left: 0; right: 0;
-      height: 1px;
-      background: linear-gradient(90deg, transparent, var(--gold), transparent);
-      opacity: 0;
-      transition: opacity var(--transition);
+    .btn-gold:hover {
+      background: var(--gold-light);
+      transform: translateY(-3px);
+      box-shadow: 0 12px 36px var(--gold-strong);
     }
-    .service-card:hover {
-      background: var(--card-hover);
-      border-color: rgba(201,168,76,0.3);
+    .btn-ghost {
+      display:inline-flex; align-items:center; gap:8px;
+      background: rgba(255,255,255,0.04);
+      color:var(--text); font-size:15px; font-weight:500;
+      padding: 15px 30px; border-radius:12px;
+      text-decoration:none;
+      border: 1px solid rgba(255,255,255,0.10);
+      transition: background 0.25s, border-color 0.25s, transform 0.2s;
+    }
+    .btn-ghost:hover {
+      background: var(--gold-dim);
+      border-color: var(--gold);
       transform: translateY(-3px);
     }
-    .service-card:hover::before { opacity: 1; }
-    .service-emoji {
-      font-size: 32px;
-      margin-bottom: 16px;
-      display: block;
+
+    /* Stats strip */
+    .hero-stats {
+      display:flex; gap:0; justify-content:center;
+      margin-top:72px;
+      border: 1px solid var(--border);
+      border-radius:16px;
+      overflow:hidden;
+      animation: fadeUp 0.9s var(--ease) 0.55s both;
     }
-    .service-name {
+    .stat-item {
+      flex:1; padding:24px 20px; text-align:center;
+      border-right:1px solid var(--border);
+      background: var(--card);
+      transition: background 0.25s;
+    }
+    .stat-item:last-child { border-right:none; }
+    .stat-item:hover { background: var(--card-2); }
+    .stat-num {
       font-family: var(--font-display);
-      font-size: 20px;
-      font-weight: 600;
-      margin-bottom: 8px;
+      font-size: clamp(28px, 4vw, 40px);
+      font-weight:700; color:var(--gold); line-height:1;
     }
-    .service-duration {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      font-size: 12px;
-      color: var(--gold);
-      font-weight: 500;
-      background: var(--gold-dim);
-      border-radius: 100px;
-      padding: 3px 10px;
-      margin-bottom: 12px;
-      letter-spacing: 0.02em;
-    }
-    .service-desc {
-      font-size: 14px;
-      color: var(--text-muted);
-      line-height: 1.6;
+    .stat-lbl {
+      font-size:12px; color:var(--text-muted); margin-top:6px;
+      letter-spacing:0.03em;
     }
 
-    /* ── TEAM ──────────────────────────────────────────── */
-    .team-grid {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 24px;
+    /* ── SECTION BASE ────────────────────────────────── */
+    section { padding: 100px 5%; }
+    .container { max-width:1160px; margin:0 auto; }
+    .s-tag {
+      display:inline-block; font-size:10px; font-weight:700;
+      color:var(--gold); letter-spacing:0.18em; text-transform:uppercase;
+      margin-bottom:12px;
     }
-    @media (max-width: 768px) { .team-grid { grid-template-columns: 1fr; max-width: 400px; } }
-    .team-card {
-      background: var(--card);
+    .s-title {
+      font-family:var(--font-display);
+      font-size: clamp(30px, 4.5vw, 54px);
+      font-weight:700; line-height:1.12; letter-spacing:-0.025em;
+      margin-bottom:14px;
+    }
+    .s-title em { font-style:italic; color:var(--gold); }
+    .s-line {
+      width:56px; height:2px;
+      background: linear-gradient(90deg, var(--gold), transparent);
+      border-radius:2px; margin-bottom:18px;
+      animation: lineGrow 1s var(--ease) both;
+    }
+    .s-desc {
+      font-size:16px; color:var(--text-muted);
+      max-width:540px; line-height:1.7;
+    }
+    .s-header { margin-bottom:56px; }
+
+    /* ── SERVICES ────────────────────────────────────── */
+    .services { background:var(--surface); }
+    .srv-grid {
+      display:grid;
+      grid-template-columns: repeat(3,1fr);
+      gap: 2px;
       border: 1px solid var(--border);
-      border-radius: var(--radius-lg);
-      padding: 36px 28px;
-      text-align: center;
-      transition: border-color var(--transition), transform 0.2s;
+      border-radius:20px; overflow:hidden;
     }
-    .team-card:hover { border-color: rgba(201,168,76,0.3); transform: translateY(-4px); }
-    .team-avatar {
-      width: 80px;
-      height: 80px;
-      border-radius: 50%;
-      background: linear-gradient(135deg, var(--gold), #8B6B1A);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-family: var(--font-display);
-      font-size: 28px;
-      font-weight: 700;
-      color: var(--black);
-      margin: 0 auto 20px;
+    @media (max-width:900px) { .srv-grid { grid-template-columns:repeat(2,1fr); } }
+    @media (max-width:540px) { .srv-grid { grid-template-columns:1fr; } }
+    .srv-card {
+      background:var(--card); padding:32px;
+      position:relative; overflow:hidden;
+      cursor:default;
+      transition: background 0.3s var(--ease);
+    }
+    .srv-card::after {
+      content:'';
+      position:absolute; inset:0;
+      background: radial-gradient(circle at 50% 0%, var(--gold-glow) 0%, transparent 60%);
+      opacity:0; transition:opacity 0.35s;
+    }
+    .srv-card:hover { background:var(--card-2); }
+    .srv-card:hover::after { opacity:1; }
+    .srv-emoji { font-size:34px; margin-bottom:18px; display:block; position:relative; z-index:1; }
+    .srv-name {
+      font-family:var(--font-display); font-size:20px; font-weight:700;
+      margin-bottom:8px; position:relative; z-index:1;
+    }
+    .srv-tag {
+      display:inline-flex; align-items:center; gap:4px;
+      background:var(--gold-dim); border:1px solid var(--border);
+      color:var(--gold); font-size:11px; font-weight:600;
+      border-radius:100px; padding:3px 10px; margin-bottom:14px;
+      position:relative; z-index:1;
+    }
+    .srv-desc {
+      font-size:14px; color:var(--text-muted); line-height:1.65;
+      position:relative; z-index:1;
+    }
+
+    /* ── BENTO TEAM ──────────────────────────────────── */
+    .team-bento {
+      display:grid;
+      grid-template-columns: 1.3fr 1fr 1fr;
+      gap: 16px;
+    }
+    @media (max-width:900px) { .team-bento { grid-template-columns:1fr; } }
+    .bento-card {
+      background:var(--card);
+      border:1px solid var(--border);
+      border-radius:20px; padding:36px 32px;
+      position:relative; overflow:hidden;
+      transition:border-color 0.3s, transform 0.3s;
+    }
+    .bento-card:hover { border-color:var(--border-hover); transform:translateY(-5px); }
+    .bento-card.featured {
+      background: linear-gradient(145deg, #1a1508 0%, #131313 60%);
+    }
+    .bento-glow {
+      position:absolute; width:200px; height:200px;
+      border-radius:50%; pointer-events:none;
+      top:-60px; right:-60px;
+      background: radial-gradient(circle, var(--gold-glow) 0%, transparent 70%);
+      transition:opacity 0.3s;
+    }
+    .bento-card:hover .bento-glow { opacity:1.5; }
+    .barber-initial {
+      width:72px; height:72px; border-radius:50%;
+      background: linear-gradient(135deg, var(--gold) 0%, #6B4F0A 100%);
+      display:flex; align-items:center; justify-content:center;
+      font-family:var(--font-display); font-size:26px; font-weight:900; color:#000;
+      margin-bottom:20px;
       box-shadow: 0 0 0 3px var(--bg), 0 0 0 4px var(--border);
     }
-    .team-name {
-      font-family: var(--font-display);
-      font-size: 22px;
-      font-weight: 700;
-      margin-bottom: 6px;
+    .bento-card.featured .barber-initial {
+      width:82px; height:82px; font-size:30px;
+      box-shadow: 0 0 0 3px var(--bg), 0 0 0 4px var(--gold);
     }
-    .team-role {
-      font-size: 12px;
-      color: var(--gold);
-      font-weight: 600;
-      letter-spacing: 0.1em;
-      text-transform: uppercase;
-      margin-bottom: 14px;
+    .barber-name {
+      font-family:var(--font-display); font-size:26px; font-weight:700;
+      margin-bottom:6px;
     }
-    .team-desc {
-      font-size: 14px;
-      color: var(--text-muted);
-      line-height: 1.65;
+    .bento-card.featured .barber-name { font-size:30px; }
+    .barber-role {
+      font-size:11px; font-weight:700; color:var(--gold);
+      letter-spacing:0.14em; text-transform:uppercase;
+      margin-bottom:16px; display:flex; align-items:center; gap:6px;
+    }
+    .barber-desc { font-size:14px; color:var(--text-muted); line-height:1.7; }
+    .featured-badge {
+      position:absolute; top:24px; right:24px;
+      background:var(--gold-dim); border:1px solid var(--border);
+      color:var(--gold); font-size:10px; font-weight:700;
+      letter-spacing:0.1em; text-transform:uppercase;
+      border-radius:100px; padding:4px 12px;
     }
 
-    /* ── HOURS & CONTACT ───────────────────────────────── */
-    .info { background: var(--surface); }
+    /* ── INFO ────────────────────────────────────────── */
+    .info { background:var(--surface); }
     .info-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 32px;
-      align-items: start;
+      display:grid; grid-template-columns:1fr 1fr; gap:20px;
     }
-    @media (max-width: 720px) { .info-grid { grid-template-columns: 1fr; } }
-    .info-block {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-lg);
-      padding: 36px;
+    @media (max-width:720px) { .info-grid { grid-template-columns:1fr; } }
+    .info-card {
+      background:var(--card); border:1px solid var(--border);
+      border-radius:20px; padding:36px;
+      transition:border-color 0.3s;
     }
-    .info-block-title {
-      font-family: var(--font-display);
-      font-size: 22px;
-      font-weight: 700;
-      margin-bottom: 24px;
-      display: flex;
-      align-items: center;
-      gap: 10px;
+    .info-card:hover { border-color:var(--border-hover); }
+    .info-card-title {
+      font-family:var(--font-display); font-size:22px; font-weight:700;
+      margin-bottom:28px; display:flex; align-items:center; gap:10px;
     }
-    .hours-row {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 12px 0;
-      border-bottom: 1px solid rgba(255,255,255,0.06);
-      font-size: 15px;
+    .hr-row {
+      display:flex; justify-content:space-between; align-items:center;
+      padding:13px 0; border-bottom:1px solid rgba(255,255,255,0.055);
+      font-size:15px;
     }
-    .hours-row:last-child { border-bottom: none; }
-    .hours-day { color: var(--text-muted); font-weight: 400; }
-    .hours-time { font-weight: 500; }
-    .hours-closed { color: var(--text-dim); font-style: italic; }
-    .contact-item {
-      display: flex;
-      align-items: flex-start;
-      gap: 14px;
-      padding: 14px 0;
-      border-bottom: 1px solid rgba(255,255,255,0.06);
-      font-size: 15px;
+    .hr-row:last-child { border-bottom:none; }
+    .hr-day { color:var(--text-muted); }
+    .hr-time { font-weight:600; }
+    .hr-closed { color:var(--text-dim); font-style:italic; }
+    .ct-row {
+      display:flex; align-items:flex-start; gap:14px;
+      padding:14px 0; border-bottom:1px solid rgba(255,255,255,0.055);
     }
-    .contact-item:last-child { border-bottom: none; }
-    .contact-icon {
-      font-size: 18px;
-      flex-shrink: 0;
-      margin-top: 1px;
-    }
-    .contact-label { color: var(--text-muted); font-size: 12px; margin-bottom: 2px; }
-    .contact-value { font-weight: 500; color: var(--text); }
-    .contact-value a {
-      color: inherit;
-      text-decoration: none;
-      transition: color 0.2s;
-    }
-    .contact-value a:hover { color: var(--gold); }
+    .ct-row:last-child { border-bottom:none; }
+    .ct-icon { font-size:18px; flex-shrink:0; margin-top:2px; }
+    .ct-label { font-size:11px; color:var(--text-dim); margin-bottom:3px; font-weight:500; letter-spacing:0.04em; text-transform:uppercase; }
+    .ct-val { font-size:15px; font-weight:500; }
+    .ct-val a { color:inherit; text-decoration:none; transition:color 0.2s; }
+    .ct-val a:hover { color:var(--gold); }
 
-    /* ── CTA BANNER ────────────────────────────────────── */
-    .cta-banner {
-      padding: 96px 6%;
-      background: linear-gradient(135deg, #111 0%, #0D0D0D 100%);
-      position: relative;
-      overflow: hidden;
+    /* ── CTA ─────────────────────────────────────────── */
+    .cta-wrap {
+      padding: 100px 5%;
+      position:relative; overflow:hidden;
     }
-    .cta-banner::before {
-      content: '';
-      position: absolute;
-      inset: 0;
-      background: radial-gradient(ellipse 80% 70% at 50% 50%, rgba(201,168,76,0.07) 0%, transparent 70%);
+    .cta-bg {
+      position:absolute; inset:0;
+      background: linear-gradient(135deg, rgba(201,168,76,0.07) 0%, transparent 60%),
+                  radial-gradient(ellipse 60% 80% at 80% 50%, rgba(201,168,76,0.05) 0%, transparent 70%);
+    }
+    .cta-border {
+      position:absolute; inset:20px;
+      border:1px solid var(--border); border-radius:28px;
+      pointer-events:none;
     }
     .cta-inner {
-      position: relative;
-      text-align: center;
-      max-width: 640px;
-      margin: 0 auto;
+      position:relative; z-index:2;
+      max-width:640px; margin:0 auto; text-align:center;
     }
     .cta-title {
-      font-family: var(--font-display);
-      font-size: clamp(28px, 4vw, 48px);
-      font-weight: 700;
-      line-height: 1.18;
-      margin-bottom: 18px;
-      letter-spacing: -0.02em;
+      font-family:var(--font-display);
+      font-size:clamp(30px, 5vw, 56px);
+      font-weight:700; line-height:1.12;
+      letter-spacing:-0.025em; margin-bottom:18px;
     }
-    .cta-title em { font-style: italic; color: var(--gold); }
+    .cta-title em { font-style:italic; color:var(--gold); }
     .cta-desc {
-      font-size: 16px;
-      color: var(--text-muted);
-      margin-bottom: 36px;
-      line-height: 1.65;
+      font-size:17px; color:var(--text-muted);
+      margin-bottom:40px; line-height:1.65;
     }
 
-    /* ── DIVIDER ───────────────────────────────────────── */
-    .gold-divider {
-      width: 56px;
-      height: 2px;
-      background: linear-gradient(90deg, var(--gold), transparent);
-      border-radius: 2px;
-      margin-top: 16px;
-    }
-
-    /* ── FOOTER ────────────────────────────────────────── */
+    /* ── FOOTER ──────────────────────────────────────── */
     footer {
-      background: var(--black);
-      border-top: 1px solid var(--border);
-      padding: 48px 6% 32px;
+      background:var(--black);
+      border-top:1px solid var(--border);
+      padding:48px 5% 28px;
     }
-    .footer-inner {
-      max-width: 1160px;
-      margin: 0 auto;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      flex-wrap: wrap;
-      gap: 24px;
+    .ft-inner {
+      max-width:1160px; margin:0 auto;
+      display:flex; align-items:center; justify-content:space-between;
+      flex-wrap:wrap; gap:24px;
     }
-    .footer-logo {
-      font-family: var(--font-display);
-      font-size: 18px;
-      font-weight: 700;
-      color: var(--gold);
+    .ft-logo {
+      font-family:var(--font-display);
+      font-size:17px; font-weight:700; color:var(--gold); letter-spacing:0.06em;
     }
-    .footer-links {
-      display: flex;
-      gap: 24px;
-      list-style: none;
-      flex-wrap: wrap;
+    .ft-links {
+      display:flex; gap:24px; list-style:none; flex-wrap:wrap;
     }
-    .footer-links a {
-      color: var(--text-muted);
-      text-decoration: none;
-      font-size: 13px;
-      transition: color 0.2s;
+    .ft-links a {
+      font-size:13px; color:var(--text-muted); text-decoration:none;
+      transition:color 0.2s;
     }
-    .footer-links a:hover { color: var(--text); }
-    .footer-copy {
-      width: 100%;
-      text-align: center;
-      color: var(--text-dim);
-      font-size: 12px;
-      margin-top: 32px;
-      padding-top: 24px;
-      border-top: 1px solid rgba(255,255,255,0.05);
+    .ft-links a:hover { color:var(--text); }
+    .ft-copy {
+      width:100%; text-align:center;
+      color:var(--text-dim); font-size:12px;
+      padding-top:24px; margin-top:20px;
+      border-top:1px solid rgba(255,255,255,0.05);
     }
   </style>
 </head>
 
 <body>
 
-  <!-- ── NAVBAR ─────────────────────────────────────── -->
-  <nav class="nav" id="navbar">
+  <!-- ── NAV ──────────────────────────────────────────── -->
+  <nav class="nav" id="nav">
     <a href="/landing/" class="nav-logo">THE HAIR STUDIO</a>
     <ul class="nav-links">
       <li><a href="#servizi">Servizi</a></li>
-      <li><a href="#team">Il Team</a></li>
+      <li><a href="#team">Team</a></li>
       <li><a href="#orari">Orari</a></li>
       <li><a href="#contatti">Contatti</a></li>
     </ul>
-    <a href="/" class="nav-cta">Prenota Ora</a>
-    <button class="nav-mobile-toggle" id="mobileToggle" aria-label="Menu">☰</button>
+    <a href="/" class="nav-pill">📅 Prenota</a>
+    <button class="hamburger" id="ham" aria-label="Menu">☰</button>
   </nav>
 
-  <div class="nav-mobile-menu" id="mobileMenu">
-    <a href="#servizi" class="nav-mobile-link">Servizi</a>
-    <a href="#team" class="nav-mobile-link">Il Team</a>
-    <a href="#orari" class="nav-mobile-link">Orari</a>
-    <a href="#contatti" class="nav-mobile-link">Contatti</a>
-    <a href="/" class="nav-cta">Prenota Ora</a>
+  <div class="mobile-drawer" id="drawer">
+    <a href="#servizi" class="mob-link">Servizi</a>
+    <a href="#team" class="mob-link">Team</a>
+    <a href="#orari" class="mob-link">Orari</a>
+    <a href="#contatti" class="mob-link">Contatti</a>
+    <a href="/" class="nav-pill">📅 Prenota Ora</a>
   </div>
 
-  <!-- ── HERO ───────────────────────────────────────── -->
+  <!-- ── HERO ─────────────────────────────────────────── -->
   <section class="hero">
-    <div class="hero-bg"></div>
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
     <div class="hero-grid"></div>
-    <div class="hero-content">
-      <div class="hero-badge reveal">Barbiere · Noci (BA)</div>
-      <h1 class="hero-title reveal reveal-delay-1">
-        L'Arte del<br><em>Look Perfetto</em>
-      </h1>
-      <p class="hero-subtitle reveal reveal-delay-2">
-        Taglio, barba e trattamenti premium. Da The Hair Studio trovi maestria
-        artigianale e un'atmosfera unica nel cuore di Noci.
-      </p>
-      <div class="hero-actions reveal reveal-delay-3">
-        <a href="/" class="btn-primary">📅 Prenota Ora</a>
-        <a href="#servizi" class="btn-secondary">Scopri i Servizi</a>
+    <span class="float-el f1">✂️</span>
+    <span class="float-el f2">💈</span>
+    <span class="float-el f3">🪒</span>
+    <span class="float-el f4">✦</span>
+
+    <div class="hero-inner">
+      <div class="hero-tag">
+        <div class="hero-tag-dot"></div>
+        Barbiere · Noci (BA)
       </div>
-      <div class="hero-stats reveal reveal-delay-4">
-        <div class="stat">
-          <div class="stat-number">3</div>
-          <div class="stat-label">Barbieri esperti</div>
+
+      <h1 class="hero-title">
+        L'Arte del<br>
+        <span class="line-2">Look Perfetto</span>
+      </h1>
+
+      <p class="hero-sub">
+        Taglio, barba e trattamenti premium. Da The Hair Studio trovi
+        maestria artigianale e un'atmosfera unica nel cuore di Noci.
+      </p>
+
+      <div class="hero-ctas">
+        <a href="/" class="btn-gold">📅 Prenota Ora</a>
+        <a href="#servizi" class="btn-ghost">Scopri i Servizi →</a>
+      </div>
+
+      <div class="hero-stats">
+        <div class="stat-item">
+          <div class="stat-num">3</div>
+          <div class="stat-lbl">Maestri Barbieri</div>
         </div>
-        <div class="stat">
-          <div class="stat-number">6</div>
-          <div class="stat-label">Servizi disponibili</div>
+        <div class="stat-item">
+          <div class="stat-num">6</div>
+          <div class="stat-lbl">Servizi Premium</div>
         </div>
-        <div class="stat">
-          <div class="stat-number">30'</div>
-          <div class="stat-label">Prenotazione online</div>
+        <div class="stat-item">
+          <div class="stat-num">60"</div>
+          <div class="stat-lbl">Per prenotare</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-num">3</div>
+          <div class="stat-lbl">Posti in parallelo</div>
         </div>
       </div>
     </div>
   </section>
 
-  <!-- ── SERVICES ───────────────────────────────────── -->
+  <!-- ── SERVICES ──────────────────────────────────────── -->
   <section class="services" id="servizi">
     <div class="container">
-      <div class="section-header">
-        <div class="section-tag reveal">I Nostri Servizi</div>
-        <h2 class="section-title reveal reveal-delay-1">Cura e <em>Precisione</em></h2>
-        <div class="gold-divider reveal reveal-delay-1"></div>
-        <p class="section-desc reveal reveal-delay-2" style="margin-top:16px;">
-          Ogni servizio è pensato per valorizzare il tuo stile con attenzione ai dettagli
-          e materiali di prima qualità.
+      <div class="s-header">
+        <div class="s-tag reveal">I Nostri Servizi</div>
+        <h2 class="s-title reveal reveal-delay-1">Cura e <em>Precisione</em></h2>
+        <div class="s-line reveal reveal-delay-1"></div>
+        <p class="s-desc reveal reveal-delay-2">
+          Ogni servizio è pensato per valorizzare il tuo stile con attenzione
+          al dettaglio e materiali di prima qualità.
         </p>
       </div>
-      <div class="services-grid">
-        <div class="service-card reveal">
-          <span class="service-emoji">✂️</span>
-          <div class="service-name">Taglio</div>
-          <div class="service-duration">⏱ 30 min</div>
-          <p class="service-desc">Taglio classico o moderno, cucito sulle tue esigenze. Lavaggio e asciugatura inclusi.</p>
+      <div class="srv-grid">
+        <div class="srv-card reveal">
+          <span class="srv-emoji">✂️</span>
+          <div class="srv-name">Taglio</div>
+          <div class="srv-tag">⏱ 30 min</div>
+          <p class="srv-desc">Taglio classico o moderno cucito sulle tue esigenze. Lavaggio e asciugatura inclusi.</p>
         </div>
-        <div class="service-card reveal reveal-delay-1">
-          <span class="service-emoji">💈</span>
-          <div class="service-name">Barba</div>
-          <div class="service-duration">⏱ 15 min</div>
-          <p class="service-desc">Rifinitura precisa per una barba sempre in ordine. Con schiuma calda e rasoio a mano.</p>
+        <div class="srv-card reveal reveal-delay-1">
+          <span class="srv-emoji">💈</span>
+          <div class="srv-name">Barba</div>
+          <div class="srv-tag">⏱ 15 min</div>
+          <p class="srv-desc">Rifinitura precisa per una barba sempre in ordine con schiuma calda e rasoio a mano.</p>
         </div>
-        <div class="service-card reveal reveal-delay-2">
-          <span class="service-emoji">💈</span>
-          <div class="service-name">Barba Modellata</div>
-          <div class="service-duration">⏱ 30 min</div>
-          <p class="service-desc">Modellatura completa con definizione dei contorni e trattamento idratante.</p>
+        <div class="srv-card reveal reveal-delay-2">
+          <span class="srv-emoji">💈</span>
+          <div class="srv-name">Barba Modellata</div>
+          <div class="srv-tag">⏱ 30 min</div>
+          <p class="srv-desc">Modellatura completa con definizione dei contorni e trattamento idratante.</p>
         </div>
-        <div class="service-card reveal reveal-delay-1">
-          <span class="service-emoji">✂️💈</span>
-          <div class="service-name">Taglio + Barba</div>
-          <div class="service-duration">⏱ 45 min</div>
-          <p class="service-desc">Il duo perfetto: taglio su misura e cura della barba in un'unica sessione.</p>
+        <div class="srv-card reveal reveal-delay-1">
+          <span class="srv-emoji">✂️💈</span>
+          <div class="srv-name">Taglio + Barba</div>
+          <div class="srv-tag">⏱ 45 min</div>
+          <p class="srv-desc">Il duo perfetto: taglio su misura e cura della barba in un'unica sessione.</p>
         </div>
-        <div class="service-card reveal reveal-delay-2">
-          <span class="service-emoji">✂️🚿</span>
-          <div class="service-name">Taglio + Shampoo</div>
-          <div class="service-duration">⏱ 45 min</div>
-          <p class="service-desc">Taglio preceduto da lavaggio professionale con prodotti specifici per il tuo tipo di capello.</p>
+        <div class="srv-card reveal reveal-delay-2">
+          <span class="srv-emoji">✂️🚿</span>
+          <div class="srv-name">Taglio + Shampoo</div>
+          <div class="srv-tag">⏱ 45 min</div>
+          <p class="srv-desc">Taglio preceduto da lavaggio professionale con prodotti specifici per il tuo capello.</p>
         </div>
-        <div class="service-card reveal reveal-delay-3">
-          <span class="service-emoji">👑</span>
-          <div class="service-name">Trattamento Premium</div>
-          <div class="service-duration">⏱ 60 min</div>
-          <p class="service-desc">Taglio, barba modellata e shampoo professionale. L'esperienza completa The Hair Studio.</p>
+        <div class="srv-card reveal reveal-delay-3">
+          <span class="srv-emoji">👑</span>
+          <div class="srv-name">Trattamento Premium</div>
+          <div class="srv-tag">⏱ 60 min</div>
+          <p class="srv-desc">Taglio, barba modellata e shampoo. L'esperienza completa The Hair Studio.</p>
         </div>
       </div>
     </div>
   </section>
 
-  <!-- ── TEAM ───────────────────────────────────────── -->
+  <!-- ── TEAM ──────────────────────────────────────────── -->
   <section id="team">
     <div class="container">
-      <div class="section-header">
-        <div class="section-tag reveal">Il Nostro Team</div>
-        <h2 class="section-title reveal reveal-delay-1">Tre Maestri, <em>Un'Unica Visione</em></h2>
-        <div class="gold-divider reveal reveal-delay-1"></div>
-        <p class="section-desc reveal reveal-delay-2" style="margin-top:16px;">
-          Passione, esperienza e dedizione al dettaglio. Il team di The Hair Studio è pronto ad accoglierti.
+      <div class="s-header">
+        <div class="s-tag reveal">Il Nostro Team</div>
+        <h2 class="s-title reveal reveal-delay-1">Tre Maestri, <em>Un'Unica Visione</em></h2>
+        <div class="s-line reveal reveal-delay-1"></div>
+        <p class="s-desc reveal reveal-delay-2">
+          Passione, esperienza e dedizione al dettaglio. Il team di The Hair Studio ti accoglie ogni giorno.
         </p>
       </div>
-      <div class="team-grid">
-        <div class="team-card reveal">
-          <div class="team-avatar">A</div>
-          <div class="team-name">Arcangelo</div>
-          <div class="team-role">✦ Maestro Barbiere</div>
-          <p class="team-desc">Il fondatore. Con anni di esperienza nel settore, Arcangelo porta uno stile inconfondibile e una cura del dettaglio senza pari.</p>
+      <div class="team-bento">
+        <div class="bento-card featured reveal">
+          <div class="bento-glow"></div>
+          <div class="featured-badge">✦ Fondatore</div>
+          <div class="barber-initial">A</div>
+          <div class="barber-name">Arcangelo</div>
+          <div class="barber-role"><span>✦</span> Maestro Barbiere</div>
+          <p class="barber-desc">Il fondatore. Con anni di esperienza nel settore, Arcangelo porta uno stile inconfondibile e una cura del dettaglio senza pari. Il punto di riferimento di The Hair Studio.</p>
         </div>
-        <div class="team-card reveal reveal-delay-1">
-          <div class="team-avatar">P</div>
-          <div class="team-name">Pietro</div>
-          <div class="team-role">Barbiere</div>
-          <p class="team-desc">Precisione e velocità senza sacrificare la qualità. Pietro è il punto di riferimento per chi cerca un look sempre impeccabile.</p>
+        <div class="bento-card reveal reveal-delay-1">
+          <div class="bento-glow"></div>
+          <div class="barber-initial">P</div>
+          <div class="barber-name">Pietro</div>
+          <div class="barber-role">Barbiere</div>
+          <p class="barber-desc">Precisione e velocità senza sacrificare la qualità. Pietro è il punto di riferimento per chi cerca un look sempre impeccabile.</p>
         </div>
-        <div class="team-card reveal reveal-delay-2">
-          <div class="team-avatar">D</div>
-          <div class="team-name">Domenico</div>
-          <div class="team-role">Barbiere</div>
-          <p class="team-desc">Creatività e tecnica si incontrano. Domenico è specializzato nei tagli moderni e nelle rifiniture più elaborate.</p>
+        <div class="bento-card reveal reveal-delay-2">
+          <div class="bento-glow"></div>
+          <div class="barber-initial">D</div>
+          <div class="barber-name">Domenico</div>
+          <div class="barber-role">Barbiere</div>
+          <p class="barber-desc">Creatività e tecnica si incontrano. Domenico è specializzato nei tagli moderni e nelle rifiniture più elaborate.</p>
         </div>
       </div>
     </div>
   </section>
 
-  <!-- ── HOURS & CONTACT ─────────────────────────────── -->
+  <!-- ── HOURS & CONTACT ───────────────────────────────── -->
   <section class="info" id="orari">
     <div class="container">
-      <div class="section-header">
-        <div class="section-tag reveal">Dove Siamo</div>
-        <h2 class="section-title reveal reveal-delay-1">Orari e <em>Contatti</em></h2>
-        <div class="gold-divider reveal reveal-delay-1"></div>
+      <div class="s-header">
+        <div class="s-tag reveal">Dove Trovarci</div>
+        <h2 class="s-title reveal reveal-delay-1">Orari e <em>Contatti</em></h2>
+        <div class="s-line reveal reveal-delay-1"></div>
       </div>
       <div class="info-grid" id="contatti">
-        <div class="info-block reveal">
-          <div class="info-block-title">🕐 Orari di Apertura</div>
-          <div class="hours-row">
-            <span class="hours-day">Lunedì</span>
-            <span class="hours-closed">Chiuso</span>
+        <div class="info-card reveal">
+          <div class="info-card-title">🕐 Orari di Apertura</div>
+          <div class="hr-row">
+            <span class="hr-day">Lunedì</span>
+            <span class="hr-closed">Chiuso</span>
           </div>
-          <div class="hours-row">
-            <span class="hours-day">Mar – Ven</span>
-            <span class="hours-time">08:30 – 13:00 · 15:00 – 21:00</span>
+          <div class="hr-row">
+            <span class="hr-day">Martedì – Venerdì</span>
+            <span class="hr-time">08:30–13:00 · 15:00–21:00</span>
           </div>
-          <div class="hours-row">
-            <span class="hours-day">Sabato</span>
-            <span class="hours-time">08:30 – 20:30</span>
+          <div class="hr-row">
+            <span class="hr-day">Sabato</span>
+            <span class="hr-time">08:30–20:30</span>
           </div>
-          <div class="hours-row">
-            <span class="hours-day">Domenica</span>
-            <span class="hours-closed">Chiuso</span>
+          <div class="hr-row">
+            <span class="hr-day">Domenica</span>
+            <span class="hr-closed">Chiuso</span>
           </div>
         </div>
-        <div class="info-block reveal reveal-delay-1">
-          <div class="info-block-title">📍 Contattaci</div>
-          <div class="contact-item">
-            <span class="contact-icon">📍</span>
+        <div class="info-card reveal reveal-delay-1">
+          <div class="info-card-title">📍 Contattaci</div>
+          <div class="ct-row">
+            <span class="ct-icon">📍</span>
             <div>
-              <div class="contact-label">Indirizzo</div>
-              <div class="contact-value">
+              <div class="ct-label">Indirizzo</div>
+              <div class="ct-val">
                 <a href="https://maps.google.com/?q=Via+Alessandro+Manzoni+38+Noci+BA" target="_blank" rel="noopener">
                   Via Alessandro Manzoni, 38<br>Noci (BA) 70015
                 </a>
               </div>
             </div>
           </div>
-          <div class="contact-item">
-            <span class="contact-icon">📞</span>
+          <div class="ct-row">
+            <span class="ct-icon">📞</span>
             <div>
-              <div class="contact-label">Telefono</div>
-              <div class="contact-value">
-                <a href="tel:+393285944459">+39 328 594 4459</a>
-              </div>
+              <div class="ct-label">Telefono</div>
+              <div class="ct-val"><a href="tel:+393285944459">+39 328 594 4459</a></div>
             </div>
           </div>
-          <div class="contact-item">
-            <span class="contact-icon">📧</span>
+          <div class="ct-row">
+            <span class="ct-icon">📧</span>
             <div>
-              <div class="contact-label">Email</div>
-              <div class="contact-value">
-                <a href="mailto:thehairstudio.noci@outlook.it">thehairstudio.noci@outlook.it</a>
-              </div>
+              <div class="ct-label">Email</div>
+              <div class="ct-val"><a href="mailto:thehairstudio.noci@outlook.it">thehairstudio.noci@outlook.it</a></div>
             </div>
           </div>
-          <div class="contact-item">
-            <span class="contact-icon">📸</span>
+          <div class="ct-row">
+            <span class="ct-icon">📸</span>
             <div>
-              <div class="contact-label">Instagram</div>
-              <div class="contact-value">
+              <div class="ct-label">Instagram</div>
+              <div class="ct-val">
                 <a href="https://instagram.com/thehairstudio_noci" target="_blank" rel="noopener">@thehairstudio_noci</a>
               </div>
             </div>
@@ -805,64 +768,64 @@
     </div>
   </section>
 
-  <!-- ── CTA BANNER ─────────────────────────────────── -->
-  <section class="cta-banner">
+  <!-- ── CTA BANNER ────────────────────────────────────── -->
+  <section class="cta-wrap">
+    <div class="cta-bg"></div>
+    <div class="cta-border"></div>
     <div class="cta-inner">
-      <div class="section-tag reveal">Pronto per il cambio?</div>
-      <h2 class="cta-title reveal reveal-delay-1">Prenota il tuo<br><em>Appuntamento</em></h2>
+      <div class="s-tag reveal">Pronto per il cambio?</div>
+      <h2 class="cta-title reveal reveal-delay-1">
+        Prenota il tuo<br><em>Appuntamento</em>
+      </h2>
       <p class="cta-desc reveal reveal-delay-2">
-        Scegli il barbiere, il servizio e l'orario che preferisci. In meno di 60 secondi sei nel calendario.
+        Scegli barbiere, servizio e orario in meno di 60 secondi.
+        Disponibilità in tempo reale, cancellazione gratuita.
       </p>
-      <div class="hero-actions reveal reveal-delay-3">
-        <a href="/" class="btn-primary">📅 Prenota Ora</a>
-        <a href="tel:+393285944459" class="btn-secondary">📞 Chiama</a>
+      <div class="hero-ctas reveal reveal-delay-3">
+        <a href="/" class="btn-gold">📅 Prenota Ora</a>
+        <a href="tel:+393285944459" class="btn-ghost">📞 Chiama</a>
       </div>
     </div>
   </section>
 
-  <!-- ── FOOTER ──────────────────────────────────────── -->
+  <!-- ── FOOTER ─────────────────────────────────────────── -->
   <footer>
-    <div class="footer-inner">
-      <div class="footer-logo">THE HAIR STUDIO</div>
-      <ul class="footer-links">
+    <div class="ft-inner">
+      <div class="ft-logo">THE HAIR STUDIO</div>
+      <ul class="ft-links">
         <li><a href="#servizi">Servizi</a></li>
         <li><a href="#team">Team</a></li>
         <li><a href="#orari">Orari</a></li>
         <li><a href="/">App</a></li>
         <li><a href="https://instagram.com/thehairstudio_noci" target="_blank" rel="noopener">Instagram</a></li>
       </ul>
-      <div class="footer-copy">
-        © 2025 The Hair Studio · Via Alessandro Manzoni, 38 · Noci (BA)
-      </div>
     </div>
+    <div class="ft-copy">© 2025 The Hair Studio · Via Alessandro Manzoni, 38 · Noci (BA) · P.IVA IT00000000000</div>
   </footer>
 
   <script>
-    // Navbar scroll effect
-    const navbar = document.getElementById('navbar');
-    window.addEventListener('scroll', () => {
-      navbar.classList.toggle('scrolled', window.scrollY > 40);
-    }, { passive: true });
+    // Navbar scroll
+    const nav = document.getElementById('nav');
+    window.addEventListener('scroll', () => nav.classList.toggle('scrolled', scrollY > 50), { passive: true });
 
-    // Mobile menu toggle
-    const mobileToggle = document.getElementById('mobileToggle');
-    const mobileMenu = document.getElementById('mobileMenu');
-    mobileToggle.addEventListener('click', () => {
-      const open = mobileMenu.classList.toggle('open');
-      mobileToggle.textContent = open ? '✕' : '☰';
+    // Mobile drawer
+    const ham = document.getElementById('ham');
+    const drawer = document.getElementById('drawer');
+    ham.addEventListener('click', () => {
+      const open = drawer.classList.toggle('open');
+      ham.textContent = open ? '✕' : '☰';
     });
-    document.querySelectorAll('.nav-mobile-link, .nav-mobile-menu .nav-cta').forEach(link => {
-      link.addEventListener('click', () => {
-        mobileMenu.classList.remove('open');
-        mobileToggle.textContent = '☰';
-      });
-    });
+    drawer.querySelectorAll('a').forEach(a => a.addEventListener('click', () => {
+      drawer.classList.remove('open');
+      ham.textContent = '☰';
+    }));
 
     // Scroll reveal
-    const observer = new IntersectionObserver((entries) => {
-      entries.forEach(e => { if (e.isIntersecting) { e.target.classList.add('visible'); } });
-    }, { threshold: 0.12, rootMargin: '0px 0px -40px 0px' });
-    document.querySelectorAll('.reveal').forEach(el => observer.observe(el));
+    const io = new IntersectionObserver(
+      entries => entries.forEach(e => { if (e.isIntersecting) e.target.classList.add('visible'); }),
+      { threshold: 0.10, rootMargin: '0px 0px -36px 0px' }
+    );
+    document.querySelectorAll('.reveal').forEach(el => io.observe(el));
   </script>
 
 </body>
